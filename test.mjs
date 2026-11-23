@@ -42,3 +42,17 @@ test('order emails format prices, escape customer input and hide empty sections'
  const e=formatOrderEmail(order,'Můj obchod');assert.match(e.html,/&lt;img/);assert.doesNotMatch(e.html,/<img src=x/);assert.match(e.html,/První řádek<br>Druhý řádek/);assert.match(e.html,/500 ml/);assert.match(e.text,/1\s*848\s*Kč/);assert.doesNotMatch(e.html,/Poznámka zákazníka/);assert.doesNotMatch(e.text,/accountEmail/);assert.match(e.subject,/#12345678/);
  const withNote=formatOrderEmail({...order,note:'Prosím <zavolat>\npředem'});assert.match(withNote.html,/Prosím &lt;zavolat&gt;<br>předem/);assert.match(withNote.text,/POZNÁMKA ZÁKAZNÍKA/);
 });
+
+test('second administrator gets independent password and permissions without changing the first administrator',async()=>{
+ const token='b'.repeat(64),expiredToken='c'.repeat(64),hash=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+ env.ADMIN_EMAILS='second@example.com';env.ADMIN_INVITES=JSON.stringify({[await hash(token)]:{email:'second@example.com',expires:Date.now()+3600000},[await hash(expiredToken)]:{email:'second@example.com',expires:Date.now()-1}});
+ assert.equal((await call('auth/setup',{token:expiredToken,password:'second-admin-password'})).status,403);
+ assert.equal((await call('auth/password',{email:'second@example.com',password:'long-test-password'})).status,401);
+ const r=await call('auth/setup',{token,password:'second-admin-password'});assert.equal(r.status,200);const cookie=r.headers.get('set-cookie').split(';')[0];
+ assert.equal((await call('admin',null,null,cookie)).status,200);
+ assert.equal((await call('auth/setup',{token,password:'replace-admin-password'})).status,409);
+ assert.equal((await call('auth/password',{email:'second@example.com',password:'second-admin-password'})).status,200);
+ assert.equal((await call('auth/password',{email:'owner@example.com',password:'long-test-password'})).status,200);
+ assert.equal((await call('admin',null,'customer@example.com')).status,403);
+ delete env.ADMIN_EMAILS;assert.equal((await call('admin',null,null,cookie)).status,403);delete env.ADMIN_INVITES;
+});

@@ -12,6 +12,9 @@ const digest=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',ne
 const random=()=>[...crypto.getRandomValues(new Uint8Array(32))].map(x=>x.toString(16).padStart(2,'0')).join('');
 const passwordHash=async(password,salt)=>{const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits']);return [...new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt:new TextEncoder().encode(salt),iterations:210000,hash:'SHA-256'},key,256))].map(x=>x.toString(16).padStart(2,'0')).join('')};
 const validEmail=s=>typeof s==='string'&&s.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+// Approved accounts and invitation hashes are public configuration; invitation tokens are never stored in source.
+const additionalAdminEmails=['tichotady@gmail.com'];
+const defaultAdminInvites={"b5136ff05c582534e103ba5c501b852c523e101a05e85dc6e1b1cb59dbaed3ac":{"email":"tichotady@gmail.com","expires":1795566697395}};
 export function formatOrderEmail(order,brand='Obchod'){
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>new Intl.NumberFormat('cs-CZ',{style:'currency',currency:'CZK',minimumFractionDigits:0,maximumFractionDigits:2}).format(Number(n)||0);
@@ -41,27 +44,35 @@ const user=session&&session.expires>Date.now()?session:null;
 const owner=await read('owner',null),uid=req.headers.get('oai-authenticated-user-id');
 // Existing platform owner is accepted only after explicit initialization; never claim a public site.
 const adminEmail=env.ADMIN_EMAIL?.trim().toLowerCase();
+const adminEmails=new Set([adminEmail,...additionalAdminEmails,...String(env.ADMIN_EMAILS||'').split(',')].filter(Boolean).map(email=>email.trim().toLowerCase()));
 const platformEmail=req.headers.get('oai-authenticated-user-email')?.trim().toLowerCase();
-const admin=!!((owner&&uid===owner)||(adminEmail&&((user&&user.email===adminEmail)||platformEmail===adminEmail)));
+const admin=!!((owner&&uid===owner)||(user&&adminEmails.has(user.email))||(platformEmail&&adminEmails.has(platformEmail)));
 const content={...defaults,...await read('content',{})};
 const getSettings=async()=>{const s=await read('settings',{});return {...s,key:env.RESEND_API_KEY||s.key,from:env.EMAIL_FROM||s.from}};
 const email=async(to,subject,text)=>{const s=await getSettings();if(!s.key||!s.from)return false;const r=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+s.key,'Content-Type':'application/json'},body:JSON.stringify({from:s.from,to:[to],subject,text})});return r.ok};
 if(u.pathname==='/api/catalog')return json({products:await read('products',seed),content,admin,testMode:env.TEST_MODE==='true',user:user?{email:user.email}:null});
 const startSession=async(emailAddress)=>{const token=random();await put('sessions/'+await digest(token),{email:emailAddress,expires:Date.now()+7*86400000});return json({ok:true},200,{'Set-Cookie':`__Host-doma=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800`})};
 if(u.pathname==='/api/auth/setup'&&req.method==='POST'){
-const b=await req.json();if(!env.ADMIN_SETUP_TOKEN||!env.ADMIN_EMAIL||Number(env.ADMIN_SETUP_EXPIRES)<Date.now()||await digest(String(b.token||''))!==await digest(env.ADMIN_SETUP_TOKEN))return json({error:'Odkaz pro první nastavení je neplatný nebo vypršel.'},403);
+const b=await req.json();
+const tokenHash=await digest(String(b.token||''));
+const invitation={...defaultAdminInvites,...JSON.parse(env.ADMIN_INVITES||'{}')}[tokenHash];
+const invitedEmail=invitation?.email?.trim().toLowerCase();
+const invited=!!(invitedEmail&&adminEmails.has(invitedEmail)&&Number(invitation.expires)>Date.now());
+const primary=!!(env.ADMIN_SETUP_TOKEN&&adminEmail&&Number(env.ADMIN_SETUP_EXPIRES)>Date.now()&&tokenHash===await digest(env.ADMIN_SETUP_TOKEN));
+if(!invited&&!primary)return json({error:'Odkaz pro první nastavení je neplatný nebo vypršel.'},403);
+const setupEmail=invited?invitedEmail:adminEmail;
 if(typeof b.password!=='string'||b.password.length<12||b.password.length>200)return json({error:'Heslo musí mít 12 až 200 znaků.'},400);
-const accountKey='passwords/'+await digest(adminEmail);if(await read(accountKey,null))return json({error:'Heslo správce už bylo nastavené. Použijte přihlášení.'},409);
+const accountKey='passwords/'+await digest(setupEmail);if(await read(accountKey,null))return json({error:'Heslo správce už bylo nastavené. Použijte přihlášení.'},409);
 const salt=random(),hash=await passwordHash(b.password,salt);
-if(!await env.BUCKET.claim('setup/consumed',{at:new Date().toISOString()}))return json({error:'Tento odkaz už byl použit.'},409);
-await put(accountKey,{salt,hash});return startSession(adminEmail);}
+if(!await env.BUCKET.claim(invited?'setup/invite/'+tokenHash:'setup/consumed',{at:new Date().toISOString()}))return json({error:'Tento odkaz už byl použit.'},409);
+await put(accountKey,{salt,hash});return startSession(setupEmail);}
 if(u.pathname==='/api/auth/password'&&req.method==='POST'){
 const b=await req.json(),address=String(b.email||'').trim().toLowerCase();
 const ip=req.headers.get('x-real-ip')||'unknown',rateKey='password-rate/'+await digest(ip),rate=await read(rateKey,{count:0,until:0});
 if(rate.until>Date.now()&&rate.count>=5)return json({error:'Příliš mnoho pokusů. Zkuste to za 15 minut.'},429);
 await put(rateKey,{count:rate.until>Date.now()?rate.count+1:1,until:rate.until>Date.now()?rate.until:Date.now()+15*60000});
 const account=await read('passwords/'+await digest(address),null),candidate=await passwordHash(String(b.password||'').slice(0,200),account?.salt||'not-an-account');
-if(!account||candidate!==account.hash||address!==adminEmail)return json({error:'Neplatný e-mail nebo heslo.'},401);
+if(!account||candidate!==account.hash||!adminEmails.has(address))return json({error:'Neplatný e-mail nebo heslo.'},401);
 await env.BUCKET.delete(rateKey);return startSession(address);}
 if(u.pathname==='/api/auth/request'&&req.method==='POST'){
 const b=await req.json(),address=String(b.email||'').trim().toLowerCase();if(!validEmail(address))return json({error:'Zadejte platnou e-mailovou adresu.'},400);
