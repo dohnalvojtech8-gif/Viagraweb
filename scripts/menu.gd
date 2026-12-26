@@ -125,8 +125,8 @@ func show_start() -> void:
 func show_online(note := "") -> void:
 	_open(true)
 	_text("Hrát online", 72, Color(0.96, 0.92, 1.0), true)
-	if note != "":
-		_text(note, 24, Color(1.0, 0.65, 0.5))
+	_text(note if note != "" else "Zatím na stejné wifi. Přes internet to půjde, až bude hotový Epic.", 22,
+		Color(1.0, 0.65, 0.5) if note != "" else Color(0.75, 0.7, 0.9))
 	_text("Tvoje jméno", 22, Color(1.0, 0.85, 0.55))
 	var called := _field(_name(), "Jak ti mají říkat", Net.NAME_LENGTH)
 	_button("Založit hru", func() -> void:

@@ -743,6 +743,7 @@ func _find_fight(seed_: int) -> void:
 ## semínka, "prelet:sekundy" let nad mapou "vytrysk:sekundy" a "lekron:sekundy" připravené boje.
 func _video(seed_: int) -> void:
 	await get_tree().process_frame
+	main.open()
 	main.build()
 	main.start()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -773,6 +774,7 @@ func _video(seed_: int) -> void:
 		main.hud._texts.clear()
 		if part.size() > 2:
 			main.camera.hero = g.hero_of(int(part[3]), part[2])
+			main.hud.hero = main.camera.hero
 		main.camera.snap_to(main.camera.hero.visual_position())
 		await _wait(float(part[1]) - float(part[0]))
 	get_tree().quit()
@@ -849,6 +851,7 @@ func _shots(dir: String) -> void:
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_size(Vector2i(1920, 1080))
 	DirAccess.make_dir_recursive_absolute(dir)
+	main.open()
 	main.build()
 	main.menu.show_start()
 	await _snap(dir, "0-menu")
@@ -924,7 +927,18 @@ func _gallery(dir: String) -> void:
 		main.select.pick("murgan")
 		main.select.go_to(1)
 		await _snap(dir, "vyber")
+	if want.call("online"):
+		main.select.visible = false
+		main.menu.show_online()
+		await _snap(dir, "online")
+		Net.host_lan("Hostitel")
+		main.menu.enter.emit()
+		main.who.slots[7].merge({"who": MatchSetup.Who.HUMAN, "name": "Kamarád", "hero": "kiril"}, true)
+		main.who.slots[8]["who"] = MatchSetup.Who.EMPTY
+		await _snap(dir, "mistnost")
+		Net.stop()
 	main.who = MatchSetup.fresh()
+	main.select.match_ = main.who
 	main.select.visible = false
 	main.build()
 	main.start()
