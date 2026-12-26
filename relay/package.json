@@ -1,11 +1,8 @@
 {
-  "name": "5v5-prostrednik",
+  "name": "hra-5v5-online",
   "version": "1.0.0",
   "private": true,
   "description": "Přeposílá zprávy mezi hráči hry 5v5",
-  "type": "module",
-  "main": "server.js",
-  "scripts": { "start": "node server.js", "test": "node test.js" },
-  "engines": { "node": ">=20" },
-  "dependencies": { "ws": "^8.18.0" }
+  "scripts": { "deploy": "wrangler deploy", "dev": "wrangler dev" },
+  "devDependencies": { "wrangler": "^4.0.0" }
 }

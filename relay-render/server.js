@@ -8,7 +8,8 @@
 //   0 + JSON         řízení: {kod}, {chyba}, {konec}, {prisel: číslo}, {odesel: číslo}
 //   1 + číslo + data zakladateli od hráče s daným číslem
 //   1 + data         hráči od zakladatele
-// Zakladatel posílá: číslo hráče (255 = všem) + data. Hráč posílá rovnou data.
+// Zakladatel posílá: číslo hráče (255 = všem) + data, nebo balík
+//   254 + opakovaně (číslo + délka uint32 LE + data). Hráč posílá rovnou data.
 import http from 'node:http';
 import { randomInt } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
@@ -81,9 +82,13 @@ function host(ws, version) {
   ws.on('message', (data) => {
     ws.alive = true;
     if (data.length < 1) return;
-    const out = Buffer.concat([Buffer.from([1]), data.subarray(1)]);
-    if (data[0] === 255) for (const g of room.guests.values()) push(g, out);
-    else if (room.guests.has(data[0])) push(room.guests.get(data[0]), out);
+    if (data[0] !== 254) return deliver(room, data[0], data.subarray(1));
+    for (let at = 1; at + 5 <= data.length;) {
+      const end = at + 5 + data.readUInt32LE(at + 1);
+      if (end > data.length) break;
+      deliver(room, data[at], data.subarray(at + 5, end));
+      at = end;
+    }
   });
   ws.on('close', () => {
     rooms.delete(code);
@@ -92,6 +97,12 @@ function host(ws, version) {
       g.close(1000);
     }
   });
+}
+
+function deliver(room, to, data) {
+  const out = Buffer.concat([Buffer.from([1]), data]);
+  if (to === 255) for (const g of room.guests.values()) push(g, out);
+  else if (room.guests.has(to)) push(room.guests.get(to), out);
 }
 
 function guest(ws, version, code) {
