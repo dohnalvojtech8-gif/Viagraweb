@@ -27,9 +27,11 @@ func _ready() -> void:
 
 
 func build() -> void:
+	var fog := FogOfWar.new()
+	add_child(fog)
 	var world := World.new()
 	add_child(world)
-	world.build()
+	world.build(fog.get_texture())
 	game = Game.new()
 	game.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(game)
@@ -37,6 +39,7 @@ func build() -> void:
 	var mine := game.heroes[Game.BLUE] as DarkHorn
 	var foe := game.heroes[Game.RED] as DarkHorn
 	game.player = mine
+	fog.game = game
 	game.controllers = [Bot.new(game, foe, mine, randi())]
 	game.match_over.connect(_on_match_over)
 
@@ -54,6 +57,7 @@ func build() -> void:
 	hud.game = game
 	hud.hero = mine
 	hud.camera = camera
+	hud.fog = fog.get_texture()
 	layer.add_child(hud)
 
 	player = PlayerControl.new()
@@ -106,6 +110,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _on_match_over(winner: int) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	hud.scoreboard.visible = false
 	camera.edge_pan = false
 	camera.locked = false
 	camera.snap_to(LaneMap.to_world(game.cores[1 - winner].pos))

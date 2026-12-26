@@ -59,7 +59,7 @@ func _decide() -> void:
 		retreating = true
 	elif health > 0.8:
 		retreating = false
-	var foe_near := foe.can_be_hit() and hero.edge_distance(foe) < 900.0
+	var foe_near := foe.can_be_hit() and game.sees(hero.team, foe) and hero.edge_distance(foe) < 900.0
 	if retreating:
 		if foe_near and hero.can_cast("E") and hero.edge_distance(foe) < 650.0:
 			hero.order_cast("E", hero.pos - Vector2(forward * 600.0, 0.0))

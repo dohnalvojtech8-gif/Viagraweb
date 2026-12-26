@@ -1,5 +1,6 @@
 shader_type spatial;
 // Celé bojiště na jedné ploše: dlažba linie, řeka, základny a les okolo.
+uniform sampler2D fog : filter_linear, repeat_disable;
 varying vec3 wpos;
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -77,8 +78,9 @@ void fragment() {
 	col = mix(col, water, wet);
 	rough = mix(rough, mix(0.16, 0.6, ford), wet);
 
-	ALBEDO = col;
+	float seen = mix(0.3, 1.0, texture(fog, p / vec2(260.0, 130.0) + 0.5).r);
+	ALBEDO = col * seen;
 	ROUGHNESS = rough;
 	SPECULAR = 0.4;
-	EMISSION = team * glow + wet * (1.0 - ford) * vec3(0.0, 0.03, 0.04);
+	EMISSION = (team * glow + wet * (1.0 - ford) * vec3(0.0, 0.03, 0.04)) * seen;
 }

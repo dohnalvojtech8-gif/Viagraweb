@@ -103,6 +103,20 @@ func tick(delta: float) -> void:
 	_separate(delta)
 
 
+# --- Výhled ---
+
+## Vidí tým danou jednotku? Vlastní a stavby vždy, soupeře jen v dohledu někoho ze svých.
+func sees(team: int, u: Unit) -> bool:
+	if u.team == team or u.is_structure():
+		return true
+	for ally in units:
+		if ally.team == team and ally.alive:
+			var reach := ally.vision()
+			if ally.pos.distance_squared_to(u.pos) <= reach * reach:
+				return true
+	return false
+
+
 # --- Vlny ---
 
 func _tick_waves(delta: float) -> void:
@@ -300,7 +314,8 @@ func _reward_minion(killer: Hero, m: Minion) -> void:
 func _reward_hero_kill(killer: Hero, victim: Hero) -> void:
 	if killer == null and time - victim.last_hero_time <= Balance.KILL_CREDIT_TIME:
 		killer = victim.last_hero
-	fx.hero_death(victim)
+	if player == null or sees(player.team, victim):
+		fx.hero_death(victim)
 	if killer:
 		killer.kills += 1
 		_give_gold(killer, Balance.HERO_KILL_GOLD, victim)
@@ -317,15 +332,16 @@ func _give_gold(h: Hero, amount: float, from: Unit) -> void:
 
 
 func on_level_up(h: Hero) -> void:
-	fx.level_up(h)
+	if player == null or sees(player.team, h):
+		fx.level_up(h)
 
 
 func on_respawn(h: Hero) -> void:
-	fx.level_up(h)
+	on_level_up(h)
 
 
 func _dispose(u: Unit) -> void:
-	if headless:
+	if headless or not u.visible:
 		u.queue_free()
 	else:
 		fx.minion_death(u)

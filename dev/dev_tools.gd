@@ -3,6 +3,7 @@ extends Node
 ##   godot --headless --path . -- --dev --sim=1      zápas dvou botů
 ##   godot --headless --path . -- --dev --check      kontrola pravidel
 ##   godot --path . -- --dev --input                 myš a klávesy (potřebuje okno)
+##   godot --path . --write-movie /tmp/v.avi --fixed-fps 30 -- --dev --video    krátká ukázka
 ##   godot --path . -- --dev --shots=/tmp/obrazky    snímky ze hry
 
 var main: Node3D
@@ -16,6 +17,8 @@ func _ready() -> void:
 			_check()
 		elif a.begins_with("--shots="):
 			_shots(a.trim_prefix("--shots="))
+		elif a == "--video":
+			_video()
 		elif a == "--input":
 			_input_check()
 
@@ -180,6 +183,28 @@ func _check() -> void:
 	a.hp = a.max_hp
 	_run(g, 2.0)
 	_expect("Věž střílí na hrdinu", a.hp < a.max_hp - 100.0, str(a.hp))
+	for u in g.units.duplicate():
+		if u is Minion:
+			g.units.erase(u)
+	_place(a, Vector2.ZERO)
+	_place(b, Vector2(1190, 0))
+	_expect("Soupeř v dohledu je vidět", g.sees(0, b) and g.sees(1, a))
+	_place(b, Vector2(1210, 0))
+	_expect("Soupeř za dohledem není vidět", not g.sees(0, b))
+	b.items = ["Meč"] as Array[String]
+	_run(g, 0.05)
+	_expect("Neviděnému soupeři se předměty neodkryjí", b.seen_items.is_empty())
+	_place(b, Vector2(1100, 0))
+	_run(g, 0.05)
+	_expect("Viděnému soupeři se předměty odkryjí", b.seen_items == b.items)
+	_place(b, Vector2(4000, 0))
+	b.order_stop()
+	b.items.append("Štít")
+	_run(g, 0.05)
+	_expect("Po zmizení zůstanou poslední viděné", b.seen_items == (["Meč"] as Array[String]), str(b.seen_items))
+	_place(a, Vector2.ZERO)
+	_place(b, Vector2(1210, 0))
+	_expect("Věže jsou vidět vždy", g.sees(0, g.structures[8]))
 	print("Hotovo, chyb: %d" % _failed)
 	get_tree().quit(1 if _failed else 0)
 
@@ -265,6 +290,11 @@ func _input_check() -> void:
 	_expect("Pravé tlačítko na soupeři útočí", a.attack_target == b)
 	await _wait(1.2)
 	_expect("Základní útok zraní", b.hp < b.max_hp, str(b.hp))
+	await _key(KEY_TAB, true)
+	_expect("Tab ukáže tabulku", main.hud.scoreboard.visible)
+	await _wait(0.4)
+	await _key(KEY_TAB, false)
+	_expect("Po puštění podrženého Tab zmizí", not main.hud.scoreboard.visible)
 	await _key(KEY_Y, true)
 	await _key(KEY_Y, false)
 	_expect("Z odemkne kameru", not main.camera.locked)
@@ -282,6 +312,18 @@ func _input_check() -> void:
 	await _key(KEY_ESCAPE, false)
 	await _wait(0.2)
 	_expect("Další Esc pokračuje", not get_tree().paused and g.time > t)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var map: Minimap = main.hud.minimap
+	_place(b, a.pos + Vector2(300, 0))
+	await _wait(0.2)
+	_expect("Viděný soupeř je na mapě i minimapě", b.visible and map.shows(b))
+	_place(b, Vector2(6000, 300))
+	b.order_stop()
+	await _wait(0.2)
+	_expect("Skrytý soupeř není nikde", not b.visible and not map.shows(b) and map.shows(a))
+	var before := a.dest
+	await _mouse(map.get_global_rect().get_center(), MOUSE_BUTTON_RIGHT)
+	_expect("Klik na minimapu hrdinu nikam nepošle", a.dest == before)
 	for s in g.structures.duplicate():
 		if s.team == 1:
 			s.invulnerable = false
@@ -290,6 +332,48 @@ func _input_check() -> void:
 	_expect("Zničené jádro ukončí zápas", g.winner == 0 and main.menu.visible)
 	print("Hotovo, chyb: %d" % _failed)
 	get_tree().quit(1 if _failed else 0)
+
+
+# --- Ukázka ---
+
+func _video() -> void:
+	seed(3)
+	await get_tree().process_frame
+	main.build()
+	main.start()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	main.camera.edge_pan = false
+	main.player.set_process(false)
+	var g: Game = main.game
+	var a := g.heroes[0] as DarkHorn
+	var b := g.heroes[1] as DarkHorn
+	var pilot := Bot.new(g, a, b, 8)
+	pilot.skill = 0.9
+	g.controllers.append(pilot)
+	# Přeskočit úvod, oba hrdinové mají 6. úroveň, aby bylo vidět všechno.
+	for i in 55 * 60:
+		g.tick(1.0 / 60.0)
+	for h: DarkHorn in [a, b]:
+		while h.level < 6:
+			h.gain_xp(100.0)
+		h.hp = h.max_hp
+	main.camera.snap_to(a.visual_position())
+	await _wait(9.0)
+	# Předvedené kombo: W, R, Q a únik.
+	g.controllers.erase(pilot)
+	var spots := {"W": 0.7, "R": 1.7, "Q": 0.9, "E": 1.4}
+	b.hp = b.max_hp
+	_place(b, a.pos + Vector2(520, 0))
+	for slot: String in spots:
+		a.cooldowns[slot] = 0.0
+		a.ranks[slot] = maxi(1, a.ranks[slot])
+		a.order_cast(slot, b.pos if slot != "E" else a.pos + Vector2(-480, 120))
+		await _wait(spots[slot])
+	g.controllers.append(pilot)
+	await _wait(4.0)
+	main.hud.scoreboard.visible = true
+	await _wait(2.5)
+	get_tree().quit()
 
 
 # --- Snímky ---
@@ -328,6 +412,12 @@ func _shots(dir: String) -> void:
 	advance.call(62.0)
 	main.camera.snap_to(a.visual_position())
 	await _snap(dir, "2-linie")
+	advance.call(25.0)
+	main.camera.snap_to(a.visual_position())
+	await _snap(dir, "2b-minimapa")
+	main.hud.scoreboard.visible = true
+	await _snap(dir, "2c-tabulka")
+	main.hud.scoreboard.visible = false
 	g.controllers.clear()
 	for h: DarkHorn in [a, b]:
 		h.gain_xp(4000.0)

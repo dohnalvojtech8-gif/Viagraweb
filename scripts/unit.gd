@@ -57,6 +57,13 @@ func can_be_hit() -> bool:
 	return alive and not untargetable and not invulnerable
 
 
+func vision() -> float:
+	match kind:
+		Kind.HERO: return Balance.VISION_HERO
+		Kind.MINION: return Balance.VISION_MINION
+	return Balance.VISION_STRUCTURE
+
+
 func speed() -> float:
 	return base_speed * (1.0 - (slow_amount if slow_left > 0.0 else 0.0))
 
@@ -155,6 +162,9 @@ func _process(delta: float) -> void:
 	if game == null or game.headless:
 		return
 	position = visual_position()
+	# Neviděný soupeř zmizí i z bojiště. Poražené nechá dohrát efekt.
+	if alive and game.player != null and team != game.player.team:
+		visible = game.sees(game.player.team, self)
 	hit_flash = maxf(0.0, hit_flash - delta * 6.0)
 	if model:
 		var yaw := atan2(-facing.x, -facing.y)

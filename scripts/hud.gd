@@ -17,6 +17,9 @@ const COLORS := {"Q": Color(1.0, 0.25, 0.32), "W": Color(0.3, 0.62, 1.0), "E": C
 var game: Game
 var hero: DarkHorn
 var camera: CameraRig
+var fog: Texture2D
+var minimap: Minimap
+var scoreboard: Scoreboard
 var title_font: FontFile = load("res://assets/fonts/cinzel.ttf")
 var portrait: Texture2D = load("res://assets/dark-horn-portret.jpg")
 var _font: Font
@@ -31,6 +34,12 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_priority = 20
+	minimap = Minimap.new()
+	add_child(minimap)
+	minimap.setup(game, hero, fog)
+	scoreboard = Scoreboard.new()
+	add_child(scoreboard)
+	scoreboard.setup(game, hero)
 	game.floating_text.connect(_on_text)
 	game.announcement.connect(_on_news)
 
@@ -42,6 +51,10 @@ func _on_text(text: String, world: Vector3, color: Color, big: bool) -> void:
 
 func _on_news(text: String, color: Color) -> void:
 	_news.append({"text": text, "color": color, "age": 0.0})
+
+
+func over_minimap(p: Vector2) -> bool:
+	return minimap.get_global_rect().has_point(p)
 
 
 func refuse(slot: String) -> void:
@@ -113,7 +126,7 @@ func _draw() -> void:
 
 func _draw_bars() -> void:
 	for u in game.units:
-		if not u.alive or u.untargetable:
+		if not u.alive or u.untargetable or not u.visible:
 			continue
 		var head := u.visual_position() + Vector3(0, u.height + 0.35, 0)
 		if camera.is_position_behind(head):

@@ -12,6 +12,7 @@ const CONTROLS := [
 	["Ctrl + Q W E R", "vylepšit schopnost (nebo kliknout na +)"],
 	["Z", "zamknout nebo odemknout kameru"],
 	["Mezerník", "vrátit pohled na hrdinu"],
+	["Tab", "tabulka hráčů (stisknout, nebo podržet)"],
 	["Kolečko myši", "přiblížit nebo oddálit"],
 	["Esc", "pauza"],
 ]

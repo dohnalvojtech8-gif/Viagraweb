@@ -3,7 +3,11 @@ extends Node3D
 ## Světlo, zem a les kolem linie.
 
 
-func build() -> void:
+var fog: Texture2D
+
+
+func build(fog_texture: Texture2D) -> void:
+	fog = fog_texture
 	_light()
 	_ground()
 	_forest()
@@ -46,6 +50,7 @@ func _ground() -> void:
 	p.size = Vector2(260, 130)
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/ground.gdshader")
+	m.set_shader_parameter("fog", fog)
 	var g := Models.add(self, p, m)
 	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
@@ -119,9 +124,9 @@ func _forest() -> void:
 			mm.set_instance_color(i, (set_[pick] as Color) * rng.randf_range(0.8, 1.25))
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = mm
-		var m := Models.mat(Color.WHITE, 0.9)
-		m.vertex_color_use_as_albedo = true
-		m.vertex_color_is_srgb = true
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/tree.gdshader")
+		m.set_shader_parameter("fog", fog)
 		node.material_override = m
 		add_child(node)
 

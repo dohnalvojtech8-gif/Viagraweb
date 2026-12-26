@@ -2,10 +2,13 @@ class_name PlayerControl
 extends Node3D
 ## Ovládání hráče podle ovladani.md. Klávesy jsou v InputMap, aby šly později měnit.
 
+const TAP := 250                ## ms: kratší stisk Tab tabulku nechá otevřenou
+
 const KEYS := {
 	"cast_Q": KEY_Q, "cast_W": KEY_W, "cast_E": KEY_E, "cast_R": KEY_R,
 	# Fyzická poloha klávesy: na české klávesnici je tu Z, na anglické Y.
 	"camera_lock": KEY_Y, "camera_center": KEY_SPACE,
+	"scoreboard": KEY_TAB,
 }
 
 var game: Game
@@ -15,6 +18,8 @@ var hud: Hud
 var hovered: Unit
 var aiming := ""
 var _hold_time := 0.0
+var _tab_at := 0
+var _tab_was_open := false
 var _circle: MeshInstance3D
 var _reach: MeshInstance3D
 var _strip: MeshInstance3D
@@ -60,6 +65,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not game.running:
 		return
 	if event is InputEventMouseButton and event.pressed:
+		if hud.over_minimap(get_viewport().get_mouse_position()) and event.button_index != MOUSE_BUTTON_WHEEL_UP and event.button_index != MOUSE_BUTTON_WHEEL_DOWN:
+			return
 		match event.button_index:
 			MOUSE_BUTTON_RIGHT:
 				if aiming != "":
@@ -88,6 +95,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.is_action_released("cast_" + slot) and aiming == slot:
 			aiming = ""
 			hero.order_cast(slot, _mouse_ground())
+	# Podržený Tab ukazuje tabulku do puštění, krátký stisk ji otevře nebo zavře.
+	if event.is_action_pressed("scoreboard"):
+		_tab_at = Time.get_ticks_msec()
+		_tab_was_open = hud.scoreboard.visible
+		hud.scoreboard.visible = true
+	elif event.is_action_released("scoreboard"):
+		hud.scoreboard.visible = not _tab_was_open and Time.get_ticks_msec() - _tab_at < TAP
 	if event.is_action_pressed("camera_lock"):
 		camera.locked = not camera.locked
 
@@ -113,7 +127,7 @@ func _pick() -> Unit:
 	var best: Unit = null
 	var best_d := INF
 	for u in game.units:
-		if u.team == hero.team or not u.can_be_hit():
+		if u.team == hero.team or not u.can_be_hit() or not u.visible:
 			continue
 		var base := u.visual_position()
 		if camera.is_position_behind(base):
@@ -134,7 +148,7 @@ func _process(delta: float) -> void:
 	if aiming != "" and (not hero.can_cast(aiming) or not game.running):
 		aiming = ""
 	# Držené pravé tlačítko vede hrdinu za kurzorem.
-	if game.running and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+	if game.running and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not hud.over_minimap(get_viewport().get_mouse_position()):
 		_hold_time += delta
 		if _hold_time > 0.12:
 			_hold_time = 0.0

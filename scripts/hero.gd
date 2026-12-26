@@ -3,8 +3,13 @@ extends Unit
 ## Hrdina: rozkazy, úrovně, body do schopností, obnova a oživení.
 
 const SLOTS := ["Q", "W", "E", "R"]
+const ROLES := ["Toplaner", "Jungler", "Midlaner", "AD carry", "Support"]
+const ITEM_SLOTS := 6
 
 var hero_name := ""
+var role := "Midlaner"
+var items: Array[String] = []        ## předměty; obchod ve hře zatím není
+var seen_items: Array[String] = []   ## co měl, když ho soupeři naposledy viděli
 var level := 1
 var xp := 0.0
 var points := 1
@@ -15,6 +20,7 @@ var gold := 0.0
 var minion_kills := 0
 var kills := 0
 var deaths := 0
+var assists := 0
 var respawn_left := 0.0
 
 var has_dest := false
@@ -146,6 +152,8 @@ func tick(delta: float) -> void:
 		cooldowns[s] = maxf(0.0, cooldowns[s] - delta)
 	if not alive:
 		return
+	if seen_items != items and game.sees(1 - team, self):
+		seen_items = items.duplicate()
 	super(delta)
 	var heal := regen()
 	if pos.distance_to(LaneMap.spawn_point(team)) < 700.0:
@@ -168,7 +176,7 @@ func tick(delta: float) -> void:
 
 
 func _follow_orders(delta: float) -> void:
-	if attack_target != null and not (is_instance_valid(attack_target) and attack_target.can_be_hit()):
+	if attack_target != null and not (is_instance_valid(attack_target) and attack_target.can_be_hit() and game.sees(team, attack_target)):
 		attack_target = null
 	if attack_target != null:
 		if windup_left > 0.0:
