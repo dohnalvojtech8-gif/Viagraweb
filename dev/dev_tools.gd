@@ -578,7 +578,7 @@ func _find_fight(seed_: int) -> void:
 
 
 ## Ukázka podle CLIPS, části oddělené čárkou: "od:do:role:tým" je kus zápasu z jednoho
-## semínka, "prelet:sekundy" let nad mapou a "lekron:sekundy" připravený boj s Lekronem.
+## semínka, "prelet:sekundy" let nad mapou "vytrysk:sekundy" a "lekron:sekundy" připravené boje.
 func _video(seed_: int) -> void:
 	await get_tree().process_frame
 	main.build()
@@ -592,6 +592,10 @@ func _video(seed_: int) -> void:
 		var part := clip.split(":")
 		if part[0] == "prelet":
 			await _fly_over(g, float(part[1]))
+			continue
+		if part[0] == "vytrysk":
+			_stage_vent(g)
+			await _wait(float(part[1]))
 			continue
 		if part[0] == "lekron":
 			_stage_lekron(g)
@@ -632,6 +636,18 @@ func _fly_over(g: Game, seconds: float) -> void:
 	main.hud.visible = true
 
 
+func _stage_vent(g: Game) -> void:
+	g.time = Balance.VENT_TIMES[0] - 1.5
+	for h in g.heroes:
+		h.gain_xp(4000.0)
+		(g.controllers[g.heroes.find(h)] as Bot)._spend_points()
+		if h.role in ["Jungler", "Midlaner", "Support"]:
+			var from := 200.0 if h.team == 0 else 1000.0
+			_place(h, g.jungle.vent_pos + Arena.forward(1 - h.team).rotated((Hero.ROLES.find(h.role) - 2) * 0.5) * from)
+	main.camera.hero = g.hero_of(0, "Midlaner")
+	_look(g.jungle.vent_pos + Vector2(0, 100))
+
+
 func _stage_lekron(g: Game) -> void:
 	var giant: Monster = g.jungle.lekron_camp["monsters"][0]
 	for i in 5:
@@ -642,7 +658,7 @@ func _stage_lekron(g: Game) -> void:
 	g.time = Balance.LEKRON_START
 	g.jungle.vent_count = 3
 	g.jungle.vent = Jungle.Vent.QUIET
-	giant.hp = 2600.0
+	giant.hp = 3600.0
 	g.jungle.lekron_camp["next"] = INF
 	g.jungle._wake_lekron()
 	g.plans[0].goal = TeamPlan.Goal.LEKRON

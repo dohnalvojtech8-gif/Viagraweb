@@ -223,7 +223,7 @@ func _react(delta: float) -> void:
 		for m: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 			m.material_overlay = _overlay if on else null
 	if on:
-		_overlay.albedo_color = Color(1.0, 0.75, 0.65, hit_flash * (0.1 if is_structure() else 0.2))
+		_overlay.albedo_color = Color(1.0, 0.75, 0.65, hit_flash * (0.05 if radius > 150.0 else (0.1 if is_structure() else 0.2)))
 
 
 func animate(_delta: float) -> void:
