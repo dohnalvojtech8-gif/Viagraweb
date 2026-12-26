@@ -3,7 +3,7 @@ extends Node
 ##   godot --headless --path . -- --dev --sim=1      zápas dvou botů
 ##   godot --headless --path . -- --dev --check      kontrola pravidel
 ##   godot --path . -- --dev --input                 myš a klávesy (potřebuje okno)
-##   godot --path . --write-movie /tmp/v.avi --fixed-fps 30 -- --dev --video    krátká ukázka
+##   godot --path . --write-movie /tmp/v.avi --fixed-fps 30 -- --dev --video=1  krátká ukázka
 ##   godot --path . -- --dev --shots=/tmp/obrazky    snímky ze hry
 
 var main: Node3D
@@ -17,8 +17,10 @@ func _ready() -> void:
 			_check()
 		elif a.begins_with("--shots="):
 			_shots(a.trim_prefix("--shots="))
-		elif a == "--video":
-			_video()
+		elif a.begins_with("--find="):
+			_find_fight(int(a.trim_prefix("--find=")))
+		elif a.begins_with("--video="):
+			_video(int(a.trim_prefix("--video=")))
 		elif a == "--input":
 			_input_check()
 
@@ -354,43 +356,57 @@ func _input_check() -> void:
 
 # --- Ukázka ---
 
-func _video() -> void:
-	seed(3)
+## Souboj na 9. úrovni uprostřed linie, pro stejné číslo vždy stejný.
+func _stage(g: Game, seed_: int) -> void:
+	var a := g.heroes[0] as DarkHorn
+	var b := g.heroes[1] as DarkHorn
+	g.controllers = [Bot.new(g, a, b, seed_ * 2), Bot.new(g, b, a, seed_ * 2 + 1)]
+	for c: Bot in g.controllers:
+		c.skill = 0.8
+	for i in 56 * 60:
+		g.tick(1.0 / 60.0)
+	for h: DarkHorn in [a, b]:
+		while h.level < 9:
+			h.gain_xp(100.0)
+		h.hp = h.max_hp
+		h.last_kill_time = -1000.0
+
+
+## Najde souboj, ve kterém se pořád něco děje.
+func _find_fight(first: int) -> void:
+	for seed_ in range(first, first + 25):
+		var g := _new_game()
+		_stage(g, seed_)
+		var a := g.heroes[0]
+		var b := g.heroes[1]
+		var kills := [a.kills, b.kills]
+		var log_ := []
+		var calm := 0.0
+		var longest := 0.0
+		var before := a.hp + b.hp
+		for i in 18 * 60:
+			g.tick(1.0 / 60.0)
+			var now := a.hp + b.hp
+			calm = 0.0 if now < before - 40.0 else calm + 1.0 / 60.0
+			longest = maxf(longest, calm)
+			before = now
+			if a.kills + b.kills > kills[0] + kills[1] + log_.size():
+				log_.append("%.1f %s" % [i / 60.0, "modrý" if a.kills > kills[0] else "rudý"])
+		print("SOUBOJ %d: nejdelší klid %.1f s, zabití %s, životy %d/%d" % [seed_, longest, log_, a.hp, b.hp])
+		g.free()
+	get_tree().quit()
+
+
+func _video(seed_: int) -> void:
 	await get_tree().process_frame
 	main.build()
 	main.start()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	main.camera.edge_pan = false
 	main.player.set_process(false)
-	var g: Game = main.game
-	var a := g.heroes[0] as DarkHorn
-	var b := g.heroes[1] as DarkHorn
-	var pilot := Bot.new(g, a, b, 8)
-	pilot.skill = 0.9
-	g.controllers.append(pilot)
-	# Přeskočit úvod, oba hrdinové mají 6. úroveň, aby bylo vidět všechno.
-	for i in 55 * 60:
-		g.tick(1.0 / 60.0)
-	for h: DarkHorn in [a, b]:
-		while h.level < 6:
-			h.gain_xp(100.0)
-		h.hp = h.max_hp
-	main.camera.snap_to(a.visual_position())
-	await _wait(9.0)
-	# Předvedené kombo: W, R, Q a únik.
-	g.controllers.erase(pilot)
-	var spots := {"W": 0.7, "R": 1.7, "Q": 0.9, "E": 1.4}
-	b.hp = b.max_hp
-	_place(b, a.pos + Vector2(520, 0))
-	for slot: String in spots:
-		a.cooldowns[slot] = 0.0
-		a.ranks[slot] = maxi(1, a.ranks[slot])
-		a.order_cast(slot, b.pos if slot != "E" else a.pos + Vector2(-480, 120))
-		await _wait(spots[slot])
-	g.controllers.append(pilot)
-	await _wait(4.0)
-	main.hud.scoreboard.visible = true
-	await _wait(2.5)
+	_stage(main.game, seed_)
+	main.camera.snap_to(main.game.player.visual_position())
+	await _wait(18.0)
 	get_tree().quit()
 
 

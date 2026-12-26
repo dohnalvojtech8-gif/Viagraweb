@@ -53,9 +53,9 @@ const RESPAWN_PER_LEVEL := 2.0       # [S]
 const BASE_HEAL := 0.2               # [S] část max. životů za sekundu u místa oživení
 
 # --- Výhled ------------------------------------------------------------------
-const VISION_HERO := 1200.0          # [N] jak daleko odkrývá mapu
-const VISION_MINION := 1000.0        # [N]
-const VISION_STRUCTURE := 1200.0     # [N]
+const VISION_HERO := 1200.0          # [S] jak daleko odkrývá mapu
+const VISION_MINION := 1000.0        # [S]
+const VISION_STRUCTURE := 1200.0     # [S]
 
 # --- Miniony -----------------------------------------------------------------
 const FIRST_WAVE := 30.0             # [S]

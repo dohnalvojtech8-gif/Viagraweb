@@ -49,6 +49,7 @@ func build() -> void:
 	add_child(camera)
 	camera.snap_to(mine.visual_position())
 	camera.make_current()
+	game.impact.connect(camera.shake)
 
 	var layer := CanvasLayer.new()
 	add_child(layer)

@@ -4,6 +4,7 @@ extends Node3D
 
 signal match_over(winner: int)
 signal floating_text(text: String, world: Vector3, color: Color, big: bool)
+signal impact(strength: float)             ## otřes kamery
 signal announcement(text: String, color: Color)
 
 const BLUE := 0
@@ -236,7 +237,9 @@ func deal(source: Unit, victim: Unit, amount: float, tag := "") -> void:
 	if not victim.can_be_hit():
 		return
 	victim.hp -= amount
-	victim.hit_flash = 1.0
+	if not headless:
+		victim.flinch(source, amount / victim.max_hp)
+		_shake_for(source, victim, amount, tag)
 	var hero := source as Hero
 	if hero:
 		victim.last_hero = hero
@@ -254,6 +257,16 @@ func deal(source: Unit, victim: Unit, amount: float, tag := "") -> void:
 		floating_text.emit(str(roundi(amount)), victim.visual_position() + Vector3(0, victim.height, 0), color, tag != "")
 	if victim.hp <= 0.0:
 		_kill(source, victim)
+
+
+func _shake_for(source: Unit, victim: Unit, amount: float, tag: String) -> void:
+	if player == null or (source != player and victim != player):
+		return
+	if victim == player:
+		if not source is Minion:
+			impact.emit(clampf(amount / player.max_hp * 1.1, 0.04, 0.3))
+	elif tag in ["Q", "mark", "R"]:
+		impact.emit({"Q": 0.09, "mark": 0.13, "R": 0.16}[tag])
 
 
 func _call_for_help(attacker: Hero, victim: Unit) -> void:
@@ -283,6 +296,8 @@ func _kill(source: Unit, victim: Unit) -> void:
 					h.gain_xp(Balance.TOWER_XP)
 			units.erase(victim)
 			fx.collapse(victim)
+			if player and victim.pos.distance_to(player.pos) < 2500.0:
+				impact.emit(0.45)
 			announcement.emit("Rudá věž padla" if victim.team == RED else "Naše věž padla", _team_color(1 - victim.team))
 		Unit.Kind.CORE:
 			units.erase(victim)

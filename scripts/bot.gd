@@ -16,6 +16,10 @@ var _wait := 0.0
 var _ignored := {}             ## miniony, u kterých last hit nezkusí
 var _spell_pause := 0.0
 var _sway := 0.0
+var _dodges := {}              ## schopnosti soupeře: uhne jim, nebo si nevšimne
+var _step_left := 0.0
+var _commit := 0.0             ## jak dlouho ještě jde naplno po soupeři
+var _step := Vector2.ZERO
 
 
 func _init(g: Game, h: DarkHorn, f: Hero, seed_: int) -> void:
@@ -27,6 +31,8 @@ func _init(g: Game, h: DarkHorn, f: Hero, seed_: int) -> void:
 
 func tick(delta: float) -> void:
 	_spell_pause = maxf(0.0, _spell_pause - delta)
+	_step_left -= delta
+	_commit = maxf(0.0, _commit - delta)
 	_wait -= delta
 	if _wait > 0.0:
 		return
@@ -60,6 +66,8 @@ func _decide() -> void:
 	elif health > 0.8:
 		retreating = false
 	var foe_near := foe.can_be_hit() and game.sees(hero.team, foe) and hero.edge_distance(foe) < 900.0
+	if _dodge():
+		return
 	if retreating:
 		if foe_near and hero.can_cast("E") and hero.edge_distance(foe) < 650.0:
 			hero.order_cast("E", hero.pos - Vector2(forward * 600.0, 0.0))
@@ -73,9 +81,18 @@ func _decide() -> void:
 	if tower and (tower.attack_target == hero or not _covered(tower)):
 		hero.order_move(hero.pos - Vector2(forward * 450.0, 0.0))
 		return
-	if foe_near and (_finish_foe() or _poke_foe()):
+	if foe_near and _finish_foe():
+		return
+	if foe_near and (_commit > 0.0 or _wants_fight()):
+		_fight(forward)
+		return
+	if foe_near and _poke_foe():
 		return
 	if hero.windup_left > 0.0:
+		return
+	# Mezi útoky nestojí na místě.
+	if hero.attack_cd > 0.35 and (foe_near or _minions_near() > 0):
+		_strafe(forward, foe_near)
 		return
 	if _last_hit():
 		return
@@ -86,7 +103,7 @@ func _decide() -> void:
 		return
 	if _clear_wave():
 		return
-	if foe_near and hero.in_attack_range(foe) and _safe_at(hero.pos) and _minions_near() < 4 and rng.randf() < 0.15 + 0.5 * skill:
+	if foe_near and hero.in_attack_range(foe) and _safe_at(hero.pos) and _minions_near() < 4 and rng.randf() < 0.3 + 0.5 * skill:
 		hero.order_attack(foe)
 		return
 	_hold_position(forward)
@@ -171,6 +188,50 @@ func _finish_foe() -> bool:
 	return false
 
 
+## Pustí se do souboje, když má dost silné kombo a není na tom hůř.
+func _wants_fight() -> bool:
+	if not _safe_at(foe.pos) or hero.hp / hero.max_hp < 0.45:
+		return false
+	var ready := 0
+	for s: String in ["Q", "W", "R"]:
+		if hero.can_cast(s):
+			ready += 1
+	var edge := hero.hp / hero.max_hp - foe.hp / foe.max_hp
+	if ready < 2 or edge < -0.15 or rng.randf() > 0.06 + 0.1 * skill + maxf(0.0, edge) * 0.4:
+		return false
+	_commit = rng.randf_range(4.0, 6.0)
+	return true
+
+
+## Celý souboj: přiblížit, spojit schopnosti, mezi útoky kroužit kolem soupeře.
+func _fight(forward: float) -> void:
+	if not _safe_at(foe.pos) or hero.hp / hero.max_hp < foe.hp / foe.max_hp - 0.3:
+		_commit = 0.0
+		return
+	if hero.windup_left > 0.0:
+		return
+	var d := hero.pos.distance_to(foe.pos)
+	if d > 640.0 and hero.can_cast("E"):
+		var side := (foe.pos - hero.pos).normalized().orthogonal() * rng.randf_range(-160.0, 160.0)
+		hero.order_cast("E", foe.pos + (hero.pos - foe.pos).normalized() * 330.0 + side)
+	elif hero.can_cast("W") and d < 800.0:
+		hero.order_cast("W", _aim_at_foe(99999.0, 0.4))
+	elif hero.can_cast("R") and d < 680.0 and foe.hp < foe.max_hp * 0.75:
+		hero.order_cast("R", _aim_at_foe(99999.0, 0.4))
+	elif hero.can_cast("Q") and _clear_shot():
+		hero.order_cast("Q", _aim_at_foe(1900.0, 0.22))
+	elif hero.attack_cd <= 0.2:
+		hero.order_attack(foe)
+	else:
+		if _step_left <= 0.0:
+			_step_left = rng.randf_range(0.4, 0.9)
+			_step.y = -_step.y if rng.randf() < 0.6 else _step.y
+		var out := (hero.pos - foe.pos).normalized()
+		var spin := 0.8 if _step.y > 0.0 else -0.8
+		var p := foe.pos + out.rotated(spin) * 430.0
+		hero.order_move(p if _safe_at(p) else hero.pos - Vector2(forward * 200.0, 0.0))
+
+
 func _poke_foe() -> bool:
 	if _spell_pause > 0.0:
 		return false
@@ -228,6 +289,57 @@ func _clear_wave() -> bool:
 			hero.order_attack(u)
 			return true
 	return false
+
+
+## Uhne schopnosti, která na něj letí nebo pod ním leží.
+func _dodge() -> bool:
+	for s in game.spells:
+		if s.caster == null or not is_instance_valid(s.caster) or s.caster.team == hero.team:
+			continue
+		var away := Vector2.ZERO
+		if s is BlueField or s is Eclipse:
+			var center: Vector2 = s.center
+			var reach: float = Balance.ABILITIES["W" if s is BlueField else "R"]["radius"] + 90.0
+			if hero.pos.distance_to(center) > reach:
+				continue
+			away = (hero.pos - center).normalized() if hero.pos.distance_to(center) > 5.0 else Vector2(-LaneMap.dir(hero.team), 0.0)
+		elif s is RedBolt:
+			var bolt := s as RedBolt
+			var rel := hero.pos - bolt.pos
+			if rel.dot(bolt.direction) < 0.0 or absf(bolt.direction.cross(rel)) > 160.0:
+				continue
+			away = bolt.direction.orthogonal() * signf(bolt.direction.orthogonal().dot(rel) + 0.01)
+		else:
+			continue
+		if not _dodges.has(s):
+			_dodges[s] = rng.randf() < 0.3 + 0.6 * skill
+		if not _dodges[s]:
+			continue
+		if s is Eclipse and hero.can_cast("E"):
+			hero.order_cast("E", hero.pos + away * 500.0)
+		else:
+			hero.order_move(hero.pos + away * 320.0)
+		return true
+	if game.spells.is_empty():
+		_dodges.clear()
+	return false
+
+
+## Krátké úkroky mezi útoky: do stran, k soupeři s převahou, od něj se ztrátou.
+func _strafe(forward: float, foe_near: bool) -> void:
+	if _step_left <= 0.0:
+		_step_left = rng.randf_range(0.35, 0.8)
+		var press := 0.0
+		if foe_near:
+			press = 110.0 if hero.hp / hero.max_hp > foe.hp / foe.max_hp else -130.0
+			if hero.edge_distance(foe) < 330.0:
+				press = -170.0
+		_step = Vector2(forward * (press + rng.randf_range(-60.0, 60.0)), (1.0 if rng.randf() < 0.5 else -1.0) * rng.randf_range(130.0, 260.0))
+		if absf(hero.pos.y + _step.y) > 480.0:
+			_step.y = -_step.y
+	var p := hero.pos + _step
+	if _safe_at(p) or _wave_under_tower():
+		hero.order_move(p)
 
 
 func _hold_position(forward: float) -> void:

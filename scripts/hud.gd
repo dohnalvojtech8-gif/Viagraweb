@@ -5,6 +5,7 @@ extends Control
 const GOLD := Color(0.85, 0.68, 0.36)
 const PANEL := Color(0.035, 0.03, 0.07, 0.88)
 const SLOT := 84.0
+const SPECIAL := ["First blood", "Double kill", "Triple kill", "Quadra kill", "Penta kill"]
 const TIPS := {
 	"P": ["Dvojí proud", "Modrá schopnost soupeře označí. Rudý výboj značku odpálí a přidá poškození."],
 	"Q": ["Rudý výboj", "Výboj z pravé ruky zraní prvního soupeře v cestě a odpálí na něm modrou značku."],
@@ -23,6 +24,7 @@ var scoreboard: Scoreboard
 var title_font: FontFile = load("res://assets/fonts/cinzel.ttf")
 var portrait: Texture2D = load("res://assets/dark-horn-portret.jpg")
 var _font: Font
+var _bold := FontVariation.new()
 var _texts: Array[Dictionary] = []
 var _news: Array[Dictionary] = []
 var _refused := {"Q": 0.0, "W": 0.0, "E": 0.0, "R": 0.0}
@@ -31,6 +33,8 @@ var _shown_hp := {}
 
 func _ready() -> void:
 	_font = ThemeDB.fallback_font
+	_bold.base_font = title_font
+	_bold.variation_opentype = {"wght": 800}
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_priority = 20
@@ -343,7 +347,25 @@ func _draw_tip(s: String) -> void:
 func _draw_news() -> void:
 	var y := size.y * 0.2
 	for n in _news:
-		var c: Color = n["color"]
-		c.a = smoothstep(0.0, 0.15, n["age"]) * (1.0 - smoothstep(2.2, 2.8, n["age"]))
-		_label(n["text"], Vector2(size.x * 0.5, y), 42, c, HORIZONTAL_ALIGNMENT_CENTER, title_font)
-		y += 54.0
+		var age: float = n["age"]
+		var special: bool = n["text"] in SPECIAL
+		var a := smoothstep(0.0, 0.1, age) * (1.0 - smoothstep(2.3, 2.8, age))
+		var font_size := 74 if special else 44
+		# Hlášení přiletí zvětšené a dosedne.
+		var pop := 1.0 + 0.7 * pow(maxf(0.0, 1.0 - age * 5.0), 2.0)
+		var w := _bold.get_string_size(n["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var mid := Vector2(size.x * 0.5, y)
+		var band := font_size * 0.72
+		var dark := Color(0.02, 0.01, 0.05, 0.78 * a)
+		for side: float in [-1.0, 1.0]:
+			var edge := mid.x + side * (w * 0.5 + 190.0)
+			draw_polygon(PackedVector2Array([Vector2(mid.x, y - band), Vector2(edge, y - band), Vector2(edge, y + band), Vector2(mid.x, y + band)]),
+				PackedColorArray([dark, Color(dark, 0.0), Color(dark, 0.0), dark]))
+		var c: Color = GOLD.lightened(0.35) if special else (n["color"] as Color).lightened(0.25)
+		c.a = a
+		draw_set_transform(mid, 0.0, Vector2.ONE * pop)
+		var at := Vector2(-w * 0.5, font_size * 0.35)
+		draw_string(_bold, at + Vector2(2, 3), n["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0, 0, 0, 0.8 * a))
+		draw_string(_bold, at, n["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, c)
+		draw_set_transform(Vector2.ZERO)
+		y += band * 2.0 + 12.0

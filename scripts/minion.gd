@@ -96,4 +96,7 @@ func animate(delta: float) -> void:
 	var lunge := 0.0
 	if windup_left > 0.0:
 		lunge = 1.0 - windup_left / attack_windup
-	body.rotation.x = lerpf(body.rotation.x, 0.25 * lunge if type != "melee" else -0.45 * lunge, 0.35)
+	# Bojovník se napřáhne dozadu a pak vyrazí, střelec se zakloní.
+	var swing := (0.35 * sin(lunge * PI) if lunge < 0.6 else -0.7 * lunge) if type == "melee" else 0.3 * lunge
+	body.rotation.x = lerpf(body.rotation.x, swing, 1.0 - exp(-24.0 * delta))
+	body.position.z = lerpf(body.position.z, -0.38 * lunge if type == "melee" and lunge > 0.6 else 0.0, 1.0 - exp(-20.0 * delta))

@@ -34,7 +34,7 @@ func zoom(step: float) -> void:
 
 
 func shake(amount: float) -> void:
-	_shake = maxf(_shake, amount)
+	_shake = minf(maxf(_shake, amount) + amount * 0.3, 0.6)
 
 
 func _process(delta: float) -> void:
@@ -54,7 +54,7 @@ func _process(delta: float) -> void:
 		_focus += (right * d.x + up * d.y).limit_length(1.0) * PAN_SPEED * delta
 		_focus.x = clampf(_focus.x, -80.0, 80.0)
 		_focus.z = clampf(_focus.z, -14.0, 14.0)
-	_shake = move_toward(_shake, 0.0, delta * 1.6)
+	_shake *= exp(-9.0 * delta)
 	var jitter := Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * _shake
 	position = _focus + Vector3(0, 0.6, 0) + basis.z * distance + jitter
 

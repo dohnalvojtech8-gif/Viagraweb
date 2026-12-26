@@ -112,6 +112,13 @@ func orb(caster: Unit) -> Node3D:
 	elif caster is Minion and (caster as Minion).type == "siege":
 		size = 0.18
 	Models.add(n, Models.sphere(size), Models.mat(color, 0.4, 0.0, 4.0)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Ohon za střelou
+	if caster.kind != Unit.Kind.MINION:
+		var tail := Models.mat(Color(color, 0.5), 0.3)
+		tail.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		tail.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		tail.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		Models.add(n, Models.tube([Vector3(0, 0, -size), Vector3.ZERO, Vector3(0, 0, size * 11.0)], [0.0, size * 1.5, 0.0], 8), tail).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_hold(n, LaneMap.to_world(caster.pos, caster.height * 0.6))
 	return n
 
@@ -120,7 +127,11 @@ func spark(target: Unit, attacker: Unit) -> void:
 	if game.headless or attacker == null or attacker.kind == Unit.Kind.MINION:
 		return
 	var at := target.visual_position() + Vector3(0, target.height * 0.5, 0)
-	burst(at, Models.TEAM[attacker.team], 8, 3.0, 0.06, 0.3)
+	var color := RED.lerp(VIOLET, 0.35) if attacker.kind == Unit.Kind.HERO else Models.TEAM[attacker.team] as Color
+	burst(at, color, 14, 5.5, 0.07, 0.35)
+	flash(at, color, 3.0, 3.5, 0.15)
+	if attacker.kind == Unit.Kind.TOWER:
+		wave(target.pos, 170.0, color, 0.3, 2.0)
 
 
 func red_bolt(direction: Vector2, at: Vector2) -> Node3D:
@@ -147,8 +158,10 @@ func red_impact(u: Unit) -> void:
 	if game.headless:
 		return
 	var at := u.visual_position() + Vector3(0, u.height * 0.5, 0)
-	burst(at, RED, 20, 6.0, 0.08)
-	flash(at, RED, 5.0, 6.0)
+	burst(at, RED, 34, 9.0, 0.09, 0.5)
+	burst(at, Color(1.0, 0.7, 0.6), 10, 12.0, 0.05, 0.3, 5.0)
+	flash(at, RED, 6.0, 9.0)
+	wave(u.pos, 150.0, RED, 0.3, 2.2)
 
 
 func mark_burst(u: Unit) -> void:
@@ -180,7 +193,12 @@ func blue_field(center: Vector2) -> Node3D:
 	t.tween_property(swirl, "scale", Vector3.ONE * a["radius"] * 0.01, a["delay"]).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	for rock in stones:
 		t.parallel().tween_property(rock, "position:y", 0.15, a["delay"]).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	t.tween_callback(wave.bind(center, a["radius"], BLUE, 0.5, 2.0))
+	t.tween_callback(func() -> void:
+		wave(center, a["radius"] * 1.15, BLUE, 0.45, 2.5)
+		burst(LaneMap.to_world(center, 0.3), Color(0.5, 0.75, 1.0), 26, 6.5, 0.08, 0.5)
+		flash(LaneMap.to_world(center, 1.0), BLUE, 6.0, 6.0, 0.3)
+		if game.player and center.distance_to(game.player.pos) < 1300.0:
+			game.impact.emit(0.06))
 	return n
 
 
@@ -220,7 +238,12 @@ func eclipse_burst(center: Vector2) -> void:
 	burst(at, RED, 30, 10.0, 0.13, 0.6)
 	burst(at, BLUE, 30, 10.0, 0.13, 0.6)
 	flash(at, VIOLET, 12.0, 14.0, 0.45)
-	wave(center, Balance.ABILITIES["R"]["radius"] * 1.25, VIOLET, 0.55, 3.0)
+	var reach: float = Balance.ABILITIES["R"]["radius"]
+	wave(center, reach * 1.25, VIOLET, 0.55, 3.0)
+	wave(center, reach * 0.8, Color(1.0, 0.85, 1.0), 0.3, 3.0)
+	burst(LaneMap.to_world(center, 0.4), Color(0.25, 0.22, 0.32), 26, 9.0, 0.2, 0.8, 0.05)
+	if game.player and center.distance_to(game.player.pos) < 1300.0:
+		game.impact.emit(0.32)
 
 
 # --- Ostatní ---
@@ -228,6 +251,11 @@ func eclipse_burst(center: Vector2) -> void:
 func shadow_burst(at: Vector2) -> void:
 	burst(LaneMap.to_world(at, 0.8), Color(0.1, 0.03, 0.2), 26, 3.5, 0.2, 0.6, 0.5)
 	wave(at, 160.0, VIOLET, 0.4, 1.4)
+
+
+## Stín, který za sebou nechá Pohlcení.
+func shadow_trail(at: Vector2) -> void:
+	burst(LaneMap.to_world(at, 0.7), Color(0.16, 0.05, 0.32), 12, 1.6, 0.26, 0.55, 0.8)
 
 
 func level_up(h: Hero) -> void:
@@ -246,8 +274,13 @@ func order_ping(at: Vector2, attack: bool) -> void:
 
 func minion_death(u: Unit) -> void:
 	burst(u.visual_position() + Vector3(0, 0.6, 0), Models.TEAM[u.team], 10, 3.5, 0.08, 0.45)
+	# Poslední rána minionem mrští.
 	var t := u.create_tween()
-	t.tween_property(u.model, "scale", Vector3(1.25, 0.05, 1.25), 0.22).set_ease(Tween.EASE_IN)
+	var away := Vector3(u.hit_dir.x, 0, u.hit_dir.y) * 1.3
+	t.tween_property(u.model, "position", away * 0.55 + Vector3(0, 0.75, 0), 0.14).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	t.parallel().tween_property(u.model, "rotation:x", 1.2, 0.3)
+	t.tween_property(u.model, "position", away, 0.16).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	t.tween_property(u.model, "scale", Vector3(1.25, 0.05, 1.25), 0.14).set_ease(Tween.EASE_IN)
 	t.tween_interval(0.4)
 	t.tween_callback(u.queue_free)
 
