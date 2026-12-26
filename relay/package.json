@@ -1,0 +1,11 @@
+{
+  "name": "5v5-prostrednik",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Přeposílá zprávy mezi hráči hry 5v5",
+  "type": "module",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "test": "node test.js" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "ws": "^8.18.0" }
+}
