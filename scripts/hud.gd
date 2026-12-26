@@ -19,7 +19,7 @@ var _font: Font
 var _bold := FontVariation.new()
 var _texts: Array[Dictionary] = []
 var _news: Array[Dictionary] = []
-var _refused := {"Q": 0.0, "W": 0.0, "E": 0.0, "R": 0.0}
+var _refused := {"Q": 0.0, "W": 0.0, "E": 0.0, "R": 0.0, "D": 0.0, "F": 0.0}
 var _shown_hp := {}
 
 
@@ -89,9 +89,14 @@ func _rank_rect(slot: String) -> Rect2:
 	return Rect2(r.position + Vector2(22, -50), Vector2(40, 34))
 
 
+func extra_rect(i: int) -> Rect2:
+	var b := _bottom()
+	return Rect2(b.x + 182.0, b.y - 140.0 + i * 60.0, 50, 50)
+
+
 func item_rect(i: int) -> Rect2:
 	var b := _bottom()
-	return Rect2(b.x + 188.0 + (i % 3) * (ITEM + 6.0), b.y - 142.0 + (i / 3) * (ITEM + 6.0), ITEM, ITEM)
+	return Rect2(b.x + 244.0 + (i % 3) * (ITEM + 6.0), b.y - 142.0 + (i / 3) * (ITEM + 6.0), ITEM, ITEM)
 
 
 func item_at(p: Vector2) -> int:
@@ -103,7 +108,7 @@ func item_at(p: Vector2) -> int:
 
 func gold_rect() -> Rect2:
 	var b := _bottom()
-	return Rect2(b.x + 188.0, b.y - 28.0, 162, 30)
+	return Rect2(b.x + 244.0, b.y - 28.0, 162, 30)
 
 
 func over_gold(p: Vector2) -> bool:
@@ -333,7 +338,7 @@ func _draw_goals(c: float) -> void:
 
 func _draw_panel() -> void:
 	var b := _bottom()
-	var frame := Rect2(b.x - 370, b.y - 156, 736, 162)
+	var frame := Rect2(b.x - 370, b.y - 156, 792, 162)
 	draw_rect(frame, PANEL)
 	draw_rect(frame, Color(GOLD, 0.8), false, 2.0)
 	_draw_stats(b)
@@ -364,6 +369,7 @@ func _draw_panel() -> void:
 		draw_rect(Rect2(minf(bar.position.x + full, bar.end.x - sw), bar.position.y, sw, bar.size.y), Color(0.85, 0.91, 1.0, 0.8))
 	draw_rect(bar, Color(0, 0, 0, 0.8), false, 2.0)
 	_label("%d / %d%s" % [ceili(hero.hp), roundi(hero.max_hp), "  +%d" % roundi(guard) if guard > 0.0 else ""], bar.get_center() + Vector2(0, 7), 19, Color.WHITE)
+	_draw_extras()
 	_draw_items()
 
 	var bx := b.x - 360.0
@@ -389,6 +395,10 @@ func _draw_panel() -> void:
 			_draw_tip(s)
 	if mouse.distance_to(pc) < 60.0:
 		_draw_tip("P")
+	for i in 2:
+		if extra_rect(i).has_point(mouse):
+			var id := hero.extras[i]
+			_tip_box(Extras.ALL[id]["name"], "Klávesa " + "DF"[i], Extras.describe(id, hero), "Obnova %d s" % Extras.ALL[id]["cooldown"], _bottom().x - 100)
 	var at := item_at(mouse)
 	if at >= 0 and at < hero.items.size():
 		_draw_item_tip(hero.items[at])
@@ -410,6 +420,22 @@ func _draw_stats(b: Vector2) -> void:
 	for i in rows.size():
 		_label(rows[i][0], r.position + Vector2(10, 22 + i * 20.5), 15, Color(0.72, 0.7, 0.8), HORIZONTAL_ALIGNMENT_LEFT)
 		_label(rows[i][1], Vector2(r.end.x - 10, r.position.y + 22 + i * 20.5), 16, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
+
+
+func _draw_extras() -> void:
+	for i in 2:
+		var r := extra_rect(i)
+		var id := hero.extras[i]
+		var pic := Art.extra(id)
+		if pic:
+			draw_texture_rect(pic, r, false)
+		var left := hero.extra_cd[i]
+		if left > 0.0:
+			draw_rect(r, Color(0.0, 0.0, 0.02, 0.7))
+			_label(str(ceili(left)), r.get_center() + Vector2(0, 8), 20, Color.WHITE)
+		var key: String = "DF"[i]
+		draw_rect(r, Color(1, 0.2, 0.2) if _refused[key] > 0.0 else (GOLD if left <= 0.0 else Color(0.3, 0.27, 0.38)), false, 2.0)
+		_label(key, r.position + Vector2(5, 15), 14, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
 
 
 func _draw_items() -> void:

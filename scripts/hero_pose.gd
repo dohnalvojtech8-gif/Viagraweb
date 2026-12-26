@@ -2,6 +2,8 @@ class_name HeroPose
 extends RefCounted
 ## Pohyb postavy: chůze, nápřah, úder, sesílání, dopad a neviditelnost. Jen vzhled, bez vlivu na pravidla.
 
+static var _shield_look: ShaderMaterial
+
 var hero: Hero
 var body: Node3D
 var style := ""
@@ -25,7 +27,7 @@ func _init(h: Hero, s := "") -> void:
 	for side: String in ["ArmL", "ArmR", "LegL", "LegR", "BackL", "BackR", "Spin", "Gun"]:
 		if body.has_node(side):
 			_arms[side] = body.get_node(side)
-	_bubble = Models.add(h, Models.sphere(1.0), _clear(Color(0.65, 0.8, 1.0, 0.18)), Vector3(0, h.height * 0.5, 0))
+	_bubble = Models.add(h, Models.sphere(1.0), _shell(), Vector3(0, h.height * 0.5, 0))
 	_bubble.scale = Vector3.ONE * h.height * 0.62
 	_wrap = Models.add(h, Models.tube([Vector3(0, 0.05, 0), Vector3(0, 0.5, 0), Vector3(0, 1.2, 0), Vector3(0, 1.8, 0), Vector3(0, h.height, 0)], [0.3, 0.42, 0.5, 0.3, 0.12], 12), Models.mat(Color(0.78, 0.72, 0.55), 1.0))
 	_stars = Models.pivot(h, "Stars", Vector3(0, h.height + 0.25, 0))
@@ -39,12 +41,19 @@ func _init(h: Hero, s := "") -> void:
 				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-static func _clear(color: Color) -> StandardMaterial3D:
-	var m := Models.mat(color, 0.1)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	return m
+## Bublina štítu svítí jen na okraji, aby hrdinu nezakryla.
+static func _shell() -> ShaderMaterial:
+	if _shield_look == null:
+		_shield_look = ShaderMaterial.new()
+		_shield_look.shader = Shader.new()
+		_shield_look.shader.code = """shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, shadows_disabled;
+void fragment() {
+	float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.5);
+	ALBEDO = vec3(0.55, 0.75, 1.0);
+	ALPHA = edge * 0.6 + 0.02;
+}"""
+	return _shield_look
 
 
 ## Voláno ve chvíli, kdy útok vyletí.
@@ -67,7 +76,7 @@ func animate(delta: float) -> void:
 
 func _effects(delta: float) -> void:
 	_death = move_toward(_death, 0.0 if hero.alive else 1.0, delta * 1.6)
-	_bubble.visible = hero.alive and hero.shield() > 1.0
+	_bubble.visible = hero.alive and hero.shields.any(func(s: Dictionary) -> bool: return s["amount"] > 1.0 and s["tag"] != "P")
 	_wrap.visible = hero.alive and hero.mummy_left > 0.0
 	_stars.visible = hero.alive and hero.stun_left > 0.0 and hero.air_left <= 0.0
 	_stars.rotation.y += delta * 5.0
@@ -149,11 +158,13 @@ func _move(delta: float) -> void:
 	(_arms["ArmL"] as Node3D).rotation.z = -0.12
 	if hero.boost("storm") > 0.0:
 		body.rotation.y += _time * 14.0
-	_weapon()
+	_weapon(wind, hit)
 
 
 ## Paže se zvedají, zbraň ale zůstává namířená dopředu.
-func _weapon() -> void:
+func _weapon(wind: float, hit: float) -> void:
+	# V klidu míří mírně dolů, při nápřahu se zvedne a při úderu švihne k zemi.
+	var tilt := -0.3 + wind * 2.0 - hit * 0.5
 	for side: String in ["ArmR", "ArmL"]:
 		var arm: Node3D = _arms[side]
 		if not arm.has_node("Hand"):
@@ -163,11 +174,12 @@ func _weapon() -> void:
 			"cast", "deer", "guns", "bow", "staff":
 				hand.rotation.x = -arm.rotation.x
 			"shield":
-				hand.rotation.x = -arm.rotation.x if side == "ArmL" else 0.15
+				hand.rotation.x = -arm.rotation.x + (0.0 if side == "ArmL" else tilt)
 			"melee":
-				hand.rotation.x = 0.25
+				hand.rotation.x = tilt - arm.rotation.x
 			_:
-				hand.rotation.x = 0.0
+				var active := _swing == (0 if side == "ArmR" else 1)
+				hand.rotation.x = (tilt if active else -0.3) - arm.rotation.x
 	if hero.hero_id != "brenna":
 		return
 	var hammer := hero.kit.state & 1 == 1

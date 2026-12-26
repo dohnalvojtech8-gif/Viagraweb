@@ -10,6 +10,7 @@ signal leave
 const CONTROLS := [
 	["Pravé tlačítko myši", "pohyb, na soupeři útok"],
 	["Q  W  E  R", "schopnosti; při podržení ukážou dosah, po puštění se sešlou"],
+	["D  F", "dvě doplňkové schopnosti, které sis vybral"],
 	["Ctrl + Q W E R", "vylepšit schopnost (nebo kliknout na +)"],
 	["B", "návrat na základnu, trvá 8 sekund"],
 	["P", "obchod (nebo kliknout na zlato), nakupuje se na základně"],

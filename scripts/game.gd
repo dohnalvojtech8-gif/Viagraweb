@@ -74,6 +74,7 @@ func setup(is_headless: bool, who: MatchSetup = null) -> void:
 		h.setup(self, team, Arena.spawn_point(team) + Vector2.from_angle(TAU * (i % 5) / 5.0) * 170.0)
 		h.role = MatchSetup.role_of(i)
 		h.player_name = place["name"]
+		h.extras.assign(place["extras"])
 		h.configure(place["hero"])
 		heroes.append(h)
 		add_unit(h)
@@ -561,6 +562,8 @@ func deal(source: Unit, victim: Unit, amount: float, tag := "") -> void:
 			target.ability_taken += amount
 		else:
 			target.attack_taken += amount
+		if hero:
+			amount *= lead(hero, target)
 		amount = _defend(hero, target, amount, ability, tag)
 	for s in victim.shields:
 		var eaten := minf(s["amount"], amount)
@@ -600,6 +603,14 @@ func deal(source: Unit, victim: Unit, amount: float, tag := "") -> void:
 			deal(target, hero, amount * back, "thorn")
 
 
+## Náskok v úrovních je v souboji hrdinů znát oběma směry.
+static func lead(a: Hero, b: Hero) -> float:
+	var up := a.level - b.level
+	if absi(up) < Balance.LEAD_FROM:
+		return 1.0
+	return 1.0 + signf(up) * minf(Balance.LEAD_MOST, absi(up) * Balance.LEAD_PER_LEVEL)
+
+
 ## Obrana hrdiny: armor proti útokům, magic resist proti schopnostem, pak jeho vlastní schopnosti.
 func _defend(source: Hero, h: Hero, amount: float, ability: bool, tag: String) -> float:
 	if tag != "thorn":
@@ -631,6 +642,8 @@ func show_number(source: Unit, victim: Unit, amount: float, tag: String, crit: b
 	var color := Color(1, 1, 1)
 	if tag in Hero.SLOTS and source is Hero:
 		color = (source as Hero).kit.color(tag).lightened(0.25)
+	elif tag == "D":
+		color = Color(1.0, 0.7, 0.35)
 	elif tag == "P":
 		color = Color(0.86, 0.6, 1.0)
 	elif crit:
@@ -764,6 +777,8 @@ func _reward_hero_kill(killer: Hero, victim: Hero) -> void:
 	if killer:
 		killer.kills += 1
 		killer.spree += 1
+		if killer.alive and killer.level - victim.level >= Balance.LEAD_FROM:
+			killer.kit.heal(killer, killer.max_hp * Balance.LEAD_KILL_HEAL)
 		killer.gain_xp(Balance.HERO_KILL_XP + Balance.HERO_KILL_XP_PER_LEVEL * victim.level)
 	_reward_assists(killer, victim)
 	victim.hurt_by.clear()

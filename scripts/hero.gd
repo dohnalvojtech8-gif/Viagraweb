@@ -26,6 +26,10 @@ var points := 1
 var ranks := {"Q": 0, "W": 0, "E": 0, "R": 0}
 var cooldowns := {"Q": 0.0, "W": 0.0, "E": 0.0, "R": 0.0}
 var cooldown_max := {"Q": 1.0, "W": 1.0, "E": 1.0, "R": 1.0}
+var extras: Array[String] = ["skok", "zar"]   ## doplňkové schopnosti na D a F
+var extra_cd: Array[float] = [0.0, 0.0]
+var trail: Array[Vector2] = []                ## kde byl v posledních 3 s, po desetinách
+var _trail_wait := 0.0
 var gold := 0.0
 var minion_kills := 0
 var kills := 0
@@ -175,6 +179,17 @@ func order_cast(slot: String, p: Vector2) -> bool:
 		queued_point = p
 		return true
 	_begin_cast(slot, p)
+	return true
+
+
+## Doplňková schopnost na D (0) nebo F (1).
+func order_extra(i: int, p: Vector2) -> bool:
+	if not alive or extra_cd[i] > 0.0 or untargetable or stun_left > 0.0 or fear_left > 0.0:
+		return false
+	if not Extras.use(extras[i], self, p):
+		return false
+	recall_left = 0.0
+	extra_cd[i] = Extras.ALL[extras[i]]["cooldown"]
 	return true
 
 
@@ -329,6 +344,8 @@ func tick(delta: float) -> void:
 	var haste := 1.0 + (Balance.BLUE_COOLDOWN if blue_left > 0.0 else 0.0) + Items.sum(items, "haste")
 	for s: String in SLOTS:
 		cooldowns[s] = maxf(0.0, cooldowns[s] - delta * haste)
+	for i in 2:
+		extra_cd[i] = maxf(0.0, extra_cd[i] - delta)
 	if game.time >= Balance.INCOME_START:
 		gold += Balance.INCOME * delta
 	if not alive:
@@ -339,6 +356,12 @@ func tick(delta: float) -> void:
 	if not alive:
 		return
 	kit.tick(delta)
+	_trail_wait -= delta
+	if _trail_wait <= 0.0:
+		_trail_wait += 0.1
+		trail.append(pos)
+		if trail.size() > 30:
+			trail.pop_front()
 	_heal_over_time(delta)
 	if controlled(delta):
 		if stun_left > 0.0 or fear_left > 0.0:
@@ -419,6 +442,7 @@ func on_shield_end(s: Dictionary) -> void:
 
 func on_death(_killer: Unit) -> void:
 	deaths += 1
+	trail.clear()
 	last_spree = spree
 	spree = 0
 	blue_left = 0.0

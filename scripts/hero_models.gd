@@ -52,7 +52,8 @@ static func _bake(part: Node3D, h: Hero) -> void:
 
 
 static func _m(color: Color, rough := 0.8, metal := 0.0, glow := 0.0) -> StandardMaterial3D:
-	return Models.mat(color, rough, metal, glow)
+	# Kov bez odlesků okolí by byl černý, proto je světlejší a méně kovový.
+	return Models.mat(color.lightened(0.18) if metal > 0.5 else color, maxf(rough, 0.35), metal * 0.45, glow)
 
 
 static func _t(points: Array, radii: Array, sides := 10) -> ArrayMesh:
@@ -84,7 +85,8 @@ static func _human(b: Node3D, tall: float, k: float, skin: Material, top: Materi
 		Models.add(leg, _t([O, Vector3(0, -0.28, -0.03), Vector3(0, -0.5, 0)], [0.125 * k, 0.11 * k, 0.085 * k], 9), legs)
 		Models.add(leg, _t([Vector3(0, -0.45, 0), Vector3(0, -0.66, 0.02), Vector3(0, -0.88, 0.01)], [0.09 * k, 0.095 * k, 0.07 * k], 9), boots)
 		Models.add(leg, Models.box(0.13 * k, 0.09, 0.28), boots, Vector3(0, -0.9, -0.07))
-		var arm := Models.pivot(b, "Arm" + side, Vector3(0.29 * k * s, 1.5, 0))
+		var arm := Models.pivot(b, "Arm" + side, Vector3(0.275 * k * s, 1.47, 0))
+		Models.add(arm, Models.sphere(0.125 * k), top, Vector3(-0.015 * s, 0.0, 0))
 		Models.add(arm, _t([O, Vector3(0.02 * s, -0.18, 0), Vector3(0.03 * s, -0.34, 0)], [0.1 * k, 0.085 * k, 0.065 * k], 9), top)
 		Models.add(arm, _t([Vector3(0.03 * s, -0.32, 0), Vector3(0.03 * s, -0.48, -0.03), Vector3(0.02 * s, -0.62, -0.06)], [0.066 * k, 0.07 * k, 0.045 * k], 9), skin)
 		Models.add(arm, Models.sphere(0.062 * k), skin, Vector3(0.02 * s, -0.67, -0.07))
@@ -170,7 +172,7 @@ static func _naela(b: Node3D, h: Hero) -> String:
 
 static func _ishara(b: Node3D, h: Hero) -> String:
 	var skin := _m(Color(0.62, 0.43, 0.32), 0.6)
-	var white := _cloth(Color(0.85, 0.80, 0.68), h, 0.12)
+	var white := _cloth(Color(0.60, 0.55, 0.45), h, 0.18)
 	var night := _cloth(Color(0.06, 0.09, 0.28), h, 0.2)
 	var p := _human(b, 2.05, 0.84, skin, white, white, skin)
 	var gold := _m(Models.GOLD, 0.3, 0.8, 0.2)
@@ -181,7 +183,7 @@ static func _ishara(b: Node3D, h: Hero) -> String:
 	Models.add(p["torso"], _t([Vector3(0, 1.92, 0), Vector3(0, 1.96, 0)], [0.17, 0.16], 14), gold)
 	var sun := _hand(p, "R")
 	Models.add(sun, Models.sphere(0.13), _m(Color(1.0, 0.6, 0.15), 0.4, 0.0, 4.0), Vector3(0, 0, -0.25))
-	_shine(sun, Color(1.0, 0.6, 0.2))
+	_shine(sun, Color(1.0, 0.6, 0.2), 2.2, 0.6)
 	var moon := _hand(p, "L")
 	Models.add(moon, Models.sphere(0.11), _m(Color(0.65, 0.75, 1.0), 0.6, 0.0, 2.4), Vector3(0, 0, -0.25))
 	return "cast"
@@ -437,7 +439,7 @@ static func _ramona(b: Node3D, h: Hero) -> String:
 static func _dexa(b: Node3D, h: Hero) -> String:
 	var skin := _m(Color(0.74, 0.55, 0.44), 0.6)
 	var plate := _m(Color(0.72, 0.6, 0.36), 0.28, 0.85)
-	var cloth := _cloth(Color(0.75, 0.7, 0.6), h, 0.45)
+	var cloth := _cloth(Color(0.55, 0.5, 0.42), h, 0.5)
 	var p := _human(b, 2.15, 1.06, skin, plate, cloth, plate)
 	_belt(p["torso"], 1.1, _m(Color(0.25, 0.16, 0.1), 0.8), plate)
 	_skirt(p["torso"], cloth, 0.45, 0.33, 7)

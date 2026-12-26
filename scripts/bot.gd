@@ -13,6 +13,7 @@ var foe: Hero                  ## soupeř, kterého teď řeší, nejbližší v
 var lane := "mid"
 var plan: TeamPlan
 var skills: BotSkills
+var fearless := false          ## neustupuje, jen pro zkoušky
 var solo := false              ## hraje jen za sebe: nejde za týmem, nečeká na pomoc
 var rng := RandomNumberGenerator.new()
 var retreating := false
@@ -110,7 +111,12 @@ func _decide() -> void:
 	lane = plan.lane_for(hero.role) if not solo else TeamPlan.LANE_OF[hero.role]
 	_choose_foe()
 	var health := hero.hp / hero.max_hp
-	if health < (0.18 if hero.boost("rate") > 0.0 or hero.deathless_left > 0.0 else 0.25):
+	var low := 0.3
+	if hero.boost("rate") > 0.0 or hero.deathless_left > 0.0:
+		low = 0.18
+	elif foes_at(hero.pos, 950.0) > friends_at(hero.pos, 950.0):
+		low = 0.45
+	if health < low and not fearless:
 		retreating = true
 	elif health > 0.85:
 		retreating = false
@@ -143,6 +149,9 @@ func _decide() -> void:
 	if foe_near and (_commit > 0.0 or _wants_fight()):
 		_fight()
 		return
+	if _minions_hit_me() and _commit <= 0.0:
+		hero.order_move(_back(450.0))
+		return
 	if foe_near and _spell_pause <= 0.0 and skills.poke(foe):
 		_spell_pause = rng.randf_range(0.6, 1.8)
 		return
@@ -156,11 +165,11 @@ func _decide() -> void:
 		return
 	if skills.idle():
 		return
+	if _farms() and hero.attack_cd <= 0.35 and (hero.hp > hero.max_hp * 0.5 or foe == null) and _last_hit():
+		return
 	# Mezi útoky nestojí na místě.
 	if _ranged and hero.attack_cd > 0.35 and (foe_near or _minions_near() > 0):
 		_strafe(foe_near)
-		return
-	if _farms() and _last_hit():
 		return
 	if tower == null:
 		tower = _pushable_tower()
@@ -169,7 +178,7 @@ func _decide() -> void:
 		return
 	if _farms() and _clear_wave():
 		return
-	if foe_near and hero.in_attack_range(foe) and safe_at(hero.pos) and _minions_near() < 4 and rng.randf() < 0.3 + 0.5 * skill:
+	if foe_near and hero.in_attack_range(foe) and safe_at(hero.pos) and _minions_near() < 3 and health > foe.hp / foe.max_hp - 0.1 and rng.randf() < 0.3 + 0.5 * skill:
 		hero.order_attack(foe)
 		return
 	_hold_position()
@@ -333,6 +342,17 @@ func _hit_monster(m: Monster) -> void:
 	hero.order_attack(m)
 
 
+## Obrátily se na hrdinu miniony? Aspoň dva, dokud mu to vadí.
+func _minions_hit_me() -> bool:
+	if hero.level >= 9:
+		return false
+	var n := 0
+	for u in game.units:
+		if u.team != hero.team and u.kind == Unit.Kind.MINION and u.attack_target == hero:
+			n += 1
+	return n >= 2
+
+
 ## Kolik minionů by se na hrdinu obrátilo, kdyby zaútočil na soupeře.
 func _minions_near() -> int:
 	var n := 0
@@ -438,7 +458,7 @@ static func strength(h: Hero) -> float:
 
 ## Celý souboj: přiblížit, spojit schopnosti, mezi útoky kroužit kolem soupeře.
 func _fight() -> void:
-	if not safe_at(foe.pos) or hero.hp / hero.max_hp < foe.hp / foe.max_hp - 0.3:
+	if not safe_at(foe.pos) or (hero.hp / hero.max_hp < foe.hp / foe.max_hp - 0.3 and not fearless):
 		_commit = 0.0
 		return
 	if hero.windup_left > 0.0:
@@ -457,24 +477,33 @@ func _fight() -> void:
 	hero.order_move(p if safe_at(p) else _back(200.0))
 
 
+## Počká si na miniona, který už skoro padá, a dá mu poslední ránu.
 func _last_hit() -> bool:
+	var next: Unit = null
 	for u in game.units:
-		if u.team == hero.team or u.kind != Unit.Kind.MINION or hero.edge_distance(u) > hero.attack_range + 160.0:
+		if u.team == hero.team or u.kind != Unit.Kind.MINION or hero.edge_distance(u) > hero.reach() + 420.0:
 			continue
-		if u.hp > hero.damage * 1.2 or not safe_at(u.pos - forward() * 500.0):
+		if u.hp > hero.damage * 2.6 or not safe_at(u.pos - forward() * minf(hero.reach(), 500.0)):
 			continue
-		var id := u.get_instance_id()
-		if not _ignored.has(id):
-			_ignored[id] = rng.randf() < 0.5 * (1.0 - skill)
-		if not _ignored[id]:
-			hero.order_attack(u)
-			return true
-	return false
+		if not _ignored.has(u.id):
+			_ignored[u.id] = rng.randf() < 0.5 * (1.0 - skill)
+		if not _ignored[u.id] and (next == null or u.hp < next.hp):
+			next = u
+	if next == null:
+		return false
+	# Střela letí a ostatní miniony mezitím také ubírají.
+	if next.hp <= hero.damage * 1.05 + 22.0:
+		hero.order_attack(next)
+	elif not hero.in_attack_range(next):
+		hero.order_move(next.pos + (hero.pos - next.pos).normalized() * (hero.reach() + next.radius + hero.radius - 30.0))
+	else:
+		return false
+	return true
 
 
 ## Od 6. úrovně pomáhá čistit vlny, aby zápas někam vedl.
 func _clear_wave() -> bool:
-	if hero.level < 5:
+	if hero.level < 5 and foe != null:
 		return false
 	var close: Array[Unit] = []
 	for u in game.units:
@@ -484,7 +513,7 @@ func _clear_wave() -> bool:
 		_spell_pause = 1.5
 		return true
 	for u in close:
-		if (u.hp > hero.damage * 2.2 or hero.level >= 9) and safe_at(hero.pos):
+		if (u.hp > hero.damage * 2.6 or hero.level >= 9) and safe_at(hero.pos):
 			hero.order_attack(u)
 			return true
 	return false
@@ -536,6 +565,8 @@ func _strafe(foe_near: bool) -> void:
 			press = 110.0 if hero.hp / hero.max_hp > foe.hp / foe.max_hp else -130.0
 			if hero.edge_distance(foe) < 330.0:
 				press = -170.0
+			elif hero.edge_distance(foe) < foe.reach() + 80.0:
+				press = minf(press, 0.0)
 		var side := (1.0 if rng.randf() < 0.5 else -1.0) * rng.randf_range(130.0, 260.0)
 		_step = Vector2(press + rng.randf_range(-60.0, 60.0), side)
 		if Arena.lane_distance(lane, hero.pos + ahead.orthogonal() * side) > 420.0:
@@ -565,6 +596,8 @@ func _hold_position() -> void:
 		want = maxf(front - behind, home)
 	if foe != null and foe.level > hero.level + 1:
 		want -= 120.0
+	if hero.hp < hero.max_hp * 0.55 and foe != null:
+		want -= 250.0
 	if rng.randf() < 0.12:
 		_sway = rng.randf_range(-260.0, 260.0)
 	var p := Arena.lane_point(lane, hero.team, want, _sway)

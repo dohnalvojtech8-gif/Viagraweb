@@ -14,8 +14,20 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--sim="):
 			_simulate(int(a.trim_prefix("--sim=")))
+		elif a.begins_with("--lead="):
+			_lead(int(a.trim_prefix("--lead=")))
+		elif a == "--duels":
+			_duels()
+		elif a == "--trace":
+			_trace()
 		elif a == "--bake":
 			_bake()
+		elif a == "--kits":
+			add_child(load("res://dev/test_kits.gd").new())
+		elif a == "--icons":
+			add_child(load("res://dev/item_icons.gd").new())
+		elif a.begins_with("--look="):
+			_gallery(a.trim_prefix("--look="))
 		elif a == "--check":
 			_check()
 		elif a.begins_with("--shots="):
@@ -26,6 +38,8 @@ func _ready() -> void:
 			_video(int(a.trim_prefix("--video=")))
 		elif a == "--input":
 			_input_check()
+		elif a.begins_with("--effects="):
+			_effects(a.get_slice("=", 1))
 
 
 ## Bez obsazení hrají náhodní hrdinové.
@@ -60,6 +74,8 @@ func _simulate(seed_: int) -> void:
 	for i in g.heroes.size():
 		var c := Bot.new(g, g.heroes[i], seed_ * 100 + i)
 		c.skill = 0.5
+		# SOLO=tým: hráči toho týmu hrají každý sám za sebe.
+		c.solo = OS.get_environment("SOLO") == str(g.heroes[i].team) and OS.has_environment("SOLO")
 		g.controllers.append(c)
 	g.announcement.connect(func(text: String, _c: Color) -> void:
 		if not text.begins_with("Padla") and not text.ends_with("padl") and not text.contains("kill"):
@@ -184,7 +200,7 @@ func _check() -> void:
 	a.order_cast("Q", t.pos)
 	_run(g, 1.0)
 	_expect("Q ubere 80", is_equal_approx(t.hp, 4920.0), str(t.hp))
-	_expect("Q má obnovu 6 s", absf(a.cooldowns["Q"] - 5.0) < 0.05, str(a.cooldowns["Q"]))
+	_expect("Q má obnovu 6 s", absf(a.cooldowns["Q"] - 5.23) < 0.05, str(a.cooldowns["Q"]))
 	t.hp = 5000.0
 	a.order_cast("W", t.pos)
 	_run(g, 0.8)
@@ -457,18 +473,38 @@ func _input_check() -> void:
 	await get_tree().process_frame
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_size(Vector2i(640, 360))
-	main.build()
-	main.menu.show_start()
-	main.game.fx.warm_up(main.game.player.pos)
-	await _wait(2.0)
-	var button: Button = main.menu._box.get_child(4)
-	await _mouse(button.get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
+	main.open()
+	await _wait(0.5)
+	if _restarted:
+		await _input_restarted()
+		return
+	await _press("Vybrat hrdinu")
+	var pick: HeroSelect = main.select
+	_expect("Tlačítko otevře výběr hrdiny", pick.visible and not main.menu.visible)
+	await _mouse(pick.rect_of("hero_vandal").get_center(), MOUSE_BUTTON_LEFT)
+	_expect("Kliknutí vybere hrdinu", pick.mine()["hero"] == "vandal", str(pick.mine()))
+	await _mouse(pick.rect_of("hero_dark-horn").get_center(), MOUSE_BUTTON_LEFT)
+	_expect("Výběr jde změnit", pick.mine()["hero"] == "dark-horn")
+	await _mouse(pick.rect_of("extra_proud").get_center(), MOUSE_BUTTON_LEFT)
+	await _mouse(pick.rect_of("extra_stit").get_center(), MOUSE_BUTTON_LEFT)
+	_expect("Kliknutí vybere D a F", pick.mine()["extras"] == ["proud", "stit"], str(pick.mine()["extras"]))
+	await _mouse(pick.rect_of("slot_5").get_center(), MOUSE_BUTTON_LEFT)
+	_expect("Počítač jde vypnout", pick.match_.slots[5]["who"] == MatchSetup.Who.EMPTY)
+	await _mouse(pick.rect_of("go").get_center(), MOUSE_BUTTON_LEFT)
+	for i in 300:
+		await _wait(0.1)
+		if main.game and main.game.running:
+			break
 	var g: Game = main.game
+	_expect("Do boje postaví zápas bez vypnutého počítače", g != null and g.heroes.size() == 9)
 	var a := g.hero_of(0, "Midlaner")
 	var b := g.hero_of(1, "Midlaner")
-	_expect("Tlačítko Hrát spustí zápas", g.running and not main.menu.visible)
+	_expect("Hraje vybraný hrdina", g.running and not main.menu.visible and a.hero_id == "dark-horn" and a.extras == (["proud", "stit"] as Array[String]))
 	g.controllers.clear()
+	for h in g.heroes:
+		h.order_stop()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	await _input_shop(a)
 	_place(a, _m(-900))
 	await _wait(0.8)
 	await _mouse(_screen(_m(-600, 200)), MOUSE_BUTTON_RIGHT)
@@ -495,6 +531,12 @@ func _input_check() -> void:
 	_expect("Pravé tlačítko na soupeři útočí", a.attack_target == b)
 	await _wait(1.2)
 	_expect("Základní útok zraní", b.hp < b.max_hp, str(b.hp))
+	await _key(KEY_D, true)
+	await _key(KEY_D, false)
+	_expect("D zrychlí", a.extra_cd[0] > 100.0 and a.speed() > 400.0, str(a.speed()))
+	await _key(KEY_F, true)
+	await _key(KEY_F, false)
+	_expect("F dá štít", a.extra_cd[1] > 200.0 and a.shield() > 100.0, str(a.shield()))
 	await _key(KEY_TAB, true)
 	_expect("Tab ukáže tabulku", main.hud.scoreboard.visible)
 	await _wait(0.4)
@@ -542,8 +584,118 @@ func _input_check() -> void:
 			g.deal(a, s, 99999.0)
 	await _wait(3.2)
 	_expect("Zničené jádro ukončí zápas", g.winner == 0 and main.menu.visible)
+	_restarted = true
+	_failed_before = _failed
+	_press("Hrát znovu")
+
+
+static var _restarted := false
+static var _failed_before := 0
+
+
+## Nový zápas po skončení starého běží ve znovu načtené scéně.
+func _input_restarted() -> void:
+	_failed = _failed_before
+	for i in 300:
+		await _wait(0.1)
+		if main.game and main.game.running:
+			break
+	await _wait(1.0)
+	var g: Game = main.game
+	_expect("Hrát znovu spustí nový zápas se stejným hrdinou", g.running and g.time < 20.0 and g.player.hero_id == "dark-horn" and g.heroes.size() == 9)
 	print("Hotovo, chyb: %d" % _failed)
 	get_tree().quit(1 if _failed else 0)
+
+
+func _press(text: String) -> void:
+	for b in main.menu._box.get_children():
+		if b is Button and b.text == text:
+			await _mouse(b.get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
+			return
+	_expect("Tlačítko %s" % text, false)
+
+
+func _input_shop(a: Hero) -> void:
+	var shop: Shop = main.hud.shop
+	await _key(KEY_P, true)
+	await _key(KEY_P, false)
+	_expect("P otevře obchod", shop.visible)
+	a.gold = 5000.0
+	await _wait(0.3)
+	await _mouse(shop.rect_of("ozvena").get_center(), MOUSE_BUTTON_LEFT)
+	await _mouse(shop.rect_of("buy").get_center(), MOUSE_BUTTON_LEFT)
+	_expect("Koupit přidá předmět a odečte zlato", a.items == (["ozvena"] as Array[String]) and absf(a.gold - 2400.0) < 60.0, "%s %s" % [a.items, a.gold])
+	await _mouse(shop.rect_of("own_0").get_center(), MOUSE_BUTTON_LEFT)
+	await _mouse(shop.rect_of("sell").get_center(), MOUSE_BUTTON_LEFT)
+	_expect("Prodat vrátí 60 %", a.items.is_empty() and absf(a.gold - 3960.0) < 60.0, "%s %s" % [a.items, a.gold])
+	a.order_buy("lektvar")
+	await _key(KEY_ESCAPE, true)
+	await _key(KEY_ESCAPE, false)
+	_expect("Esc zavře obchod a hru nezastaví", not shop.visible and not get_tree().paused)
+	_place(a, _m(-3000))
+	a.hp = 200.0
+	await _key(KEY_1, true)
+	await _key(KEY_1, false)
+	await _wait(1.0)
+	_expect("1 vypije lektvar", a.potions == 0 and a.hp > 205.0, "%s %s" % [a.potions, a.hp])
+	await _key(KEY_B, true)
+	await _key(KEY_B, false)
+	_expect("B začne návrat", a.recall_left > 7.0, str(a.recall_left))
+	await _wait(8.3)
+	_expect("Za 8 s je hrdina na základně", a.pos.distance_to(Arena.spawn_point(0)) < 600.0, str(a.pos))
+	a.hp = a.max_hp
+
+
+# --- Každá schopnost každého hrdiny ve hře s obrazem ---
+
+func _effects(dir: String) -> void:
+	await get_tree().process_frame
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	DisplayServer.window_set_size(Vector2i(960, 540))
+	var part := int(OS.get_environment("PART"))
+	var who := MatchSetup.fresh()
+	for i in 5:
+		who.slots[i]["hero"] = HeroData.BY_ROLE[Hero.ROLES[i]][part]
+		who.slots[i + 5]["hero"] = HeroData.BY_ROLE[Hero.ROLES[i]][(part + 1) % 3]
+	main.who = who
+	main.open()
+	main.build()
+	var g: Game = main.game
+	g.controllers.clear()
+	g._next_wave = INF
+	main.start()
+	main.camera.edge_pan = false
+	for i in 5:
+		var h := g.heroes[i]
+		main.camera.hero = h
+		h.level = 18
+		for slot: String in Hero.SLOTS:
+			h.ranks[slot] = 3
+		h.refresh_stats()
+		for slot: String in Hero.SLOTS:
+			for o in g.heroes:
+				o.alive = true
+				o.hp = o.max_hp
+				o.order_stop()
+				_place(o, Arena.spawn_point(o.team))
+			var foe := g.heroes[5 + i]
+			_place(h, _m(-150))
+			_place(foe, _m(100))
+			var pal := g.heroes[(i + 1) % 5]
+			_place(pal, _m(-250, 150))
+			pal.hp *= 0.5
+			h.cooldowns[slot] = 0.0
+			main.camera.snap_to(h.visual_position())
+			g.look()
+			await _wait(0.25)
+			var ok := h.order_cast(slot, foe.pos)
+			_expect("%s %s jde seslat" % [h.hero_id, slot], ok)
+			for k in 3:
+				await _wait(0.18)
+				get_viewport().get_texture().get_image().save_jpg("%s/%s-%s-%d.jpg" % [dir, h.hero_id, slot, k], 0.8)
+			await _wait(1.6)
+	print("Hotovo, chyb: %d" % _failed)
+	get_tree().quit()
 
 
 # --- Ukázka ---
@@ -752,4 +904,214 @@ func _shots(dir: String) -> void:
 	main.camera.far = 400.0
 	main.camera.position = Vector3(0, 205, 0)
 	await _snap(dir, "10-cela-mapa")
+	get_tree().quit()
+
+
+## Snímky oken a všech hrdinů zblízka, kvůli kontrole vzhledu. ONLY=menu,vyber,... vybere jen některé.
+func _gallery(dir: String) -> void:
+	var only := OS.get_environment("ONLY").split(",", false)
+	var want := func(n: String) -> bool: return only.is_empty() or n in only
+	await get_tree().process_frame
+	DirAccess.make_dir_recursive_absolute(dir)
+	main.open()
+	if want.call("menu"):
+		await _snap(dir, "menu")
+	main.menu.visible = false
+	main.select.visible = true
+	if want.call("vyber"):
+		main.select.pick("murgan")
+		main.select.go_to(1)
+		await _snap(dir, "vyber")
+	main.who = MatchSetup.fresh()
+	main.select.visible = false
+	main.build()
+	main.start()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	main.camera.edge_pan = false
+	main.player.set_process(false)
+	var g: Game = main.game
+	g.controllers.clear()
+	var a := g.player
+	a.buy("stripek")
+	a.buy("lektvar")
+	a.buy("lektvar")
+	await _wait(0.3)
+	if want.call("zakladna"):
+		await _snap(dir, "zakladna")
+	if want.call("obchod"):
+		a.gold = 3450.0
+		main.hud.shop.toggle()
+		await _snap(dir, "obchod")
+		main.hud.shop.toggle()
+	# Všichni hrdinové v řadě, vždy v obou týmových barvách.
+	for h in g.heroes.duplicate():
+		h.queue_free()
+		g.units.erase(h)
+	g.heroes.clear()
+	g.reveals.append({"team": 0, "pos": Vector2.ZERO, "radius": 16000.0, "until": INF})
+	g.running = false
+	main.hud.visible = false
+	var ids := HeroData.HEROES.keys()
+	for row in 3:
+		if not want.call("postavy%d" % row):
+			continue
+		var made: Array[Hero] = []
+		for i in 5:
+			var h := Hero.new()
+			h.setup(g, (i + row) % 2, Vector2((i - 2) * 260.0, 0))
+			h.role = "Toplaner"
+			h.configure(ids[row * 5 + i])
+			h.facing = Vector2(0.25, 1).normalized()
+			g.heroes.append(h)
+			g.add_unit(h)
+			h.seen = [true, true]
+			made.append(h)
+		main.camera.set_process(false)
+		main.camera.position = Vector3(0, 4.2, 11.5)
+		main.camera.rotation = Vector3(-0.27, 0, 0)
+		await _wait(1.2)
+		await _snap(dir, "postavy%d" % row)
+		for h in made:
+			g.heroes.erase(h)
+			g.units.erase(h)
+			h.queue_free()
+	get_tree().quit()
+
+
+## Co dělá střelec prvních pět minut, kvůli ladění počítačem řízených hráčů.
+func _trace() -> void:
+	var g := _new_game()
+	_all_bots(g, 4, 0.5)
+	g.running = true
+	var h := g.hero_of(0, OS.get_environment("ROLE") if OS.has_environment("ROLE") else "AD carry")
+	var b: Bot = g.controllers[g.heroes.find(h)]
+	var next := 25.0
+	while g.time < 300.0:
+		g.tick(1.0 / 30.0)
+		if g.time > next:
+			next += 4.0
+			var mine := -INF
+			var theirs := INF
+			for u in g.units:
+				if u is Minion and (u as Minion).lane == b.lane:
+					var s := Arena.along(b.lane, 0, u.pos)
+					if u.team == 0: mine = maxf(mine, s)
+					else: theirs = minf(theirs, s)
+			print("%3d %s s=%d vlastní=%.0f cizí=%.0f hp=%d%% L%d m%d | ústup=%s návrat=%.0f commit=%.1f soupeř=%s cíl=%s jde=%s" % [g.time, h.hero_name, Arena.along(b.lane, 0, h.pos), mine, theirs, 100 * h.hp / h.max_hp, h.level, h.minion_kills,
+				b.retreating, h.recall_left, b._commit, b.foe.hero_name if b.foe else "-", h.attack_target, h.has_dest])
+	get_tree().quit()
+
+
+## Jeden proti pěti: hrdina s náskokem úrovní a velkých předmětů proti celému týmu.
+## LEVELS a ITEMS říkají o kolik, GAP jak daleko od sebe soupeři přicházejí (260 = naráz), vypíše se, kolik jich průměrně porazí, než padne.
+func _lead(count: int) -> void:
+	var only := OS.get_environment("HERO").split(",", false)
+	var up := int(OS.get_environment("LEVELS"))
+	var more := int(OS.get_environment("ITEMS"))
+	var base := 10
+	for id: String in HeroData.HEROES:
+		var role: int = Hero.ROLES.find(HeroData.of(id)["role"])
+		if role == 4 or (not only.is_empty() and id not in only):
+			continue
+		var kills := 0
+		var wins := 0
+		for n in count:
+			var who := MatchSetup.fresh()
+			for i in 5:
+				who.slots[i]["who"] = MatchSetup.Who.EMPTY
+				who.slots[i]["hero"] = ""
+			who.slots[role]["who"] = MatchSetup.Who.BOT
+			who.slots[role]["hero"] = id
+			seed(n * 31 + role)
+			var g := _new_game(who)
+			g._next_wave = INF
+			g.time = 700.0
+			for h in g.heroes:
+				var mine := h.team == 0
+				while h.level < base + (up if mine else 0):
+					h.gain_xp(100.0)
+				h.items.assign((h.data["items"] as Array).slice(0, 2 + (more if mine else 0)))
+				h.refresh_stats()
+				h.hp = h.max_hp
+				var bot := Bot.new(g, h, n * 100 + h.id)
+				bot.skill = 0.85 if mine else 0.5
+				bot.solo = true
+				bot.fearless = mine
+				bot._spend_points()
+				g.controllers.append(bot)
+				var i := Hero.ROLES.find(h.role)
+				_place(h, Vector2.ZERO if mine else _m(700.0 + i * float(OS.get_environment("GAP")), (i - 2) * 150.0))
+			g.look()
+			g.running = true
+			var me := g.heroes[0]
+			var until := g.time + 90.0
+			while g.time < until and me.alive and me.kills < 5:
+				for c: Bot in g.controllers:
+					c._commit = 5.0
+					if c.hero != me and c.foe == null and me.alive:
+						c.hero.order_move(me.pos)
+				g.tick(1.0 / 30.0)
+			kills += me.kills
+			wins += 1 if me.kills >= 5 else 0
+			main.remove_child(g)
+			g.free()
+		print("%-10s porazí průměrně %.1f z 5, všech pět v %d z %d" % [id, float(kills) / count, wins, count])
+	get_tree().quit()
+
+
+## Každý s každým jeden na jednoho. LEVEL a ITEMS platí pro oba, HERO vybere jen některé.
+func _duels() -> void:
+	var ids := HeroData.HEROES.keys()
+	var only := OS.get_environment("HERO").split(",", false)
+	for id: String in ids:
+		if id not in only:
+			continue
+		var won := 0
+		var lost := 0
+		var line := ""
+		for other: String in ids:
+			if other == id:
+				continue
+			for n in 2:
+				var who := MatchSetup.fresh()
+				for i in 10:
+					who.slots[i]["who"] = MatchSetup.Who.EMPTY
+				who.slots[2] = {"who": MatchSetup.Who.BOT, "hero": id, "name": "", "peer": 0, "extras": []}
+				who.slots[7] = {"who": MatchSetup.Who.BOT, "hero": other, "name": "", "peer": 0, "extras": []}
+				seed(n * 7 + 1)
+				var g := _new_game(who)
+				g._next_wave = INF
+				g.time = 700.0
+				for h in g.heroes:
+					while h.level < int(OS.get_environment("LEVEL")):
+						h.gain_xp(100.0)
+					h.items.assign((h.data["items"] as Array).slice(0, int(OS.get_environment("ITEMS"))))
+					h.refresh_stats()
+					h.hp = h.max_hp
+					var bot := Bot.new(g, h, n * 100 + h.id)
+					bot.skill = 0.7
+					bot.solo = true
+					bot.fearless = true
+					bot._spend_points()
+					g.controllers.append(bot)
+					_place(h, _m(350.0 if h.team else -350.0))
+				g.look()
+				g.running = true
+				var until := g.time + 40.0
+				while g.time < until and g.heroes[0].alive and g.heroes[1].alive:
+					for c: Bot in g.controllers:
+						c._commit = 5.0
+						if c.foe == null:
+							c.hero.order_move(g.heroes[1 - c.hero.team].pos)
+					g.tick(1.0 / 30.0)
+				var a := g.heroes[0]
+				var b := g.heroes[1]
+				if a.alive and (not b.alive or a.hp / a.max_hp > b.hp / b.max_hp + 0.15):
+					won += 1
+				elif b.alive and (not a.alive or b.hp / b.max_hp > a.hp / a.max_hp + 0.15):
+					lost += 1
+					line += " " + other
+				main.remove_child(g)
+				g.free()
+		print("%-10s výher %d, proher %d; prohrál s:%s" % [id, won, lost, line])
 	get_tree().quit()

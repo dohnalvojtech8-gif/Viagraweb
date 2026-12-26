@@ -118,9 +118,10 @@ func _draw() -> void:
 	_draw_team(MatchSetup.team_of(match_.me), 34.0)
 	_draw_team(1 - MatchSetup.team_of(match_.me), size.x - 34.0 - SIDE)
 	_draw_hero(Rect2(34.0 + SIDE + 30.0, 92, size.x - 2.0 * (64.0 + SIDE), 470))
-	_draw_grid(Rect2(34.0 + SIDE + 30.0, 580, size.x - 2.0 * (64.0 + SIDE), size.y - 580 - 118))
+	_draw_grid(Rect2(34.0 + SIDE + 30.0, 580, size.x - 2.0 * (64.0 + SIDE), size.y - 580 - 122))
+	_draw_extras(Rect2(34.0 + SIDE + 30.0, size.y - 104.0, 0, 0))
 	var y := size.y - 92.0
-	var go := Rect2(c - 190, y, 380, 66)
+	var go := Rect2(size.x - 34 - SIDE, y, SIDE, 66)
 	var over := _on(go, "go", func() -> void: confirmed.emit())
 	_box(go, Color(0.36, 0.18, 0.62).lightened(0.12 if over else 0.0), GOLD, 2.0)
 	_text("Do boje", go.get_center() + Vector2(0, 11), 32, Color.WHITE, 0, title_font)
@@ -209,6 +210,48 @@ func _draw_hero(r: Rect2) -> void:
 	var tx := x + 5 * 82 + 14
 	_text(d[_tip_slot]["name"], Vector2(tx, r.end.y - 84), 22, Color(1.0, 0.9, 0.7), -1, title_font)
 	draw_multiline_string(_font, Vector2(tx, r.end.y - 58), d[_tip_slot]["text"], HORIZONTAL_ALIGNMENT_LEFT, r.end.x - tx - 24, 17, 3, Color(0.93, 0.92, 0.98))
+
+
+## Výběr dvou doplňkových schopností. Kliknutí nahradí tu, která je vybraná déle.
+func pick_extra(id: String) -> void:
+	var two: Array = mine()["extras"]
+	if two.size() != 2:
+		two = Extras.FOR_ROLE[MatchSetup.role_of(match_.me)].duplicate()
+	if id in two:
+		two.reverse()
+	else:
+		two = [two[1], id]
+	mine()["extras"] = two
+
+
+func _draw_extras(r: Rect2) -> void:
+	var two: Array = mine()["extras"]
+	if two.size() != 2:
+		two = Extras.FOR_ROLE[MatchSetup.role_of(match_.me)]
+	var x := r.position.x + 6
+	_text("Na D a F", Vector2(x, r.position.y + 26), 18, Color(1.0, 0.88, 0.62))
+	var seen := ""
+	for i in Extras.ALL.size():
+		var id: String = Extras.ALL.keys()[i]
+		var box := Rect2(x + 104 + i * 74, r.position.y, 64, 64)
+		var at := two.find(id)
+		if _on(box, "extra_" + id, pick_extra.bind(id)):
+			seen = id
+		var pic := Art.extra(id)
+		if pic:
+			draw_texture_rect(pic, box, false, Color.WHITE if at >= 0 else Color(0.55, 0.55, 0.6))
+		draw_rect(box, GOLD if at >= 0 else Color(GOLD, 0.3), false, 2.5 if at >= 0 else 1.0)
+		if at >= 0:
+			draw_rect(Rect2(box.position, Vector2(24, 24)), Color(0.05, 0.03, 0.1, 0.9))
+			_text("DF"[at], box.position + Vector2(12, 18), 16, Color.WHITE, 0)
+	if seen == "":
+		seen = two[0]
+	var t: String = Extras.ALL[seen]["text"]
+	if t.contains("%d"):
+		t = t % roundi(Extras.ALL[seen]["base"] + Extras.ALL[seen]["level"])
+	var tx := x + 104 + 8 * 74 + 12
+	_text(Extras.ALL[seen]["name"], Vector2(tx, r.position.y + 18), 18, Color(1.0, 0.9, 0.7))
+	draw_multiline_string(_font, Vector2(tx, r.position.y + 40), t.replace("%%", "%"), HORIZONTAL_ALIGNMENT_LEFT, 300, 15, 3, Color(0.88, 0.87, 0.94))
 
 
 func _draw_grid(r: Rect2) -> void:

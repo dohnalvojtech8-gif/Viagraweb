@@ -3,8 +3,8 @@ extends Control
 ## Okno obchodu podle schválené předlohy: vlevo druhy, uprostřed předměty, vpravo podrobnosti.
 ## Prohlížet jde kdykoli, nakupovat jen na základně nebo po smrti.
 
-const SIZE := Vector2(1500, 860)
-const LEFT := 226.0
+const SIZE := Vector2(1516, 860)
+const LEFT := 240.0
 const RIGHT := 330.0
 const HEAD := 128.0
 const FOOT := 104.0
@@ -284,8 +284,8 @@ func _draw_cards(list: Array, area: Rect2) -> void:
 static func short_effects(id: String) -> Array[String]:
 	const SHORT := {"ability": "Schopnosti +%d %%", "attack": "Útok +%d", "rate": "Rychlost útoku +%d %%", "crit": "Kritický zásah +%d %%",
 		"armor": "Armor +%d", "resist": "Magic resist +%d", "hp": "Životy +%d", "speed": "Rychlost +%d", "resist_flat": "Ignoruje %d MR",
-		"resist_part": "Ignoruje %d %% MR", "armor_pierce": "Ignoruje %d %% armoru", "lifesteal": "Léčení z útoků %d %%",
-		"spellsteal": "Léčení ze schopností %d %%", "haste": "Rychlejší obnova %d %%", "drag": "Zpomaluje okolí o %d %%"}
+		"resist_part": "Ignoruje %d %% MR", "armor_pierce": "Ignoruje %d %% armoru", "lifesteal": "Útoky léčí %d %%",
+		"spellsteal": "Schopnosti léčí %d %%", "haste": "Rychlejší obnova %d %%", "drag": "Zpomaluje okolí o %d %%"}
 	var out: Array[String] = []
 	var d: Dictionary = Items.ALL[id]
 	if d.has("coins"):

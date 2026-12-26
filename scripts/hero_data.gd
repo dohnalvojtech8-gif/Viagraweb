@@ -205,14 +205,14 @@ const HEROES := {
 	"murgan": {
 		"name": "Murgan", "role": "Jungler", "title": "Bestie z Kořenova", "phase": "early",
 		"play": "Jungler, který vyčenichá zraněné a vyrazí na ně zpod země.",
-		"hp": 660.0, "hp_level": 104.0, "attack": 60.0, "attack_level": 3.2, "speed": 345.0, "range": 125.0,  # [N]
+		"hp": 630.0, "hp_level": 104.0, "attack": 57.0, "attack_level": 3.2, "speed": 345.0, "range": 125.0,  # [N]
 		"period": 1.35, "windup": 0.26, "shot": 0.0, "regen": 2.8, "regen_level": 0.3,                         # [N]
 		"radius": 65.0, "height": 2.2, "color": Color(0.35, 0.9, 0.6),
 		"items": ["kamenne-jadro", "boty-vetru", "hnev", "hradba", "zavoj", "pevnost"],
 		"P": {"name": "Čich", "text": "Ke zraněným soupeřům běžíš rychleji.", "speed_up": 0.15, "below": 0.5, "radius": 1500.0},  # [N]
 		"Q": {"name": "Drápy", "text": "Dva rychlé seky drápy.",
 			"aim": "cone", "use": "hit", "icon": "claws", "color": Color(0.5, 1.0, 0.7),
-			"damage": [70.0, 230.0], "cooldown": [7.0, 5.5], "range": 280.0, "angle": 110.0, "cast": 0.15},        # [N]
+			"damage": [60.0, 225.0], "cooldown": [7.5, 5.5], "range": 280.0, "angle": 110.0, "cast": 0.15},        # [N]
 		"W": {"name": "Pod zem", "text": "Zahrabeš se, nikdo tě nevidí a jsi rychlejší.",
 			"aim": "self", "use": "stealth", "icon": "burrow", "color": Color(0.6, 0.45, 0.3),
 			"time": [2.0, 3.0], "cooldown": [18.0, 14.0], "speed_up": 0.25, "cast": 0.0},                          # [N]

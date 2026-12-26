@@ -22,6 +22,10 @@ static func skill(hero_id: String, slot: String) -> Texture2D:
 	return _load("res://assets/schopnosti/%s-%s.png" % [hero_id, slot.to_lower()])
 
 
+static func extra(id: String) -> Texture2D:
+	return _load("res://assets/schopnosti/spell-%s.png" % id)
+
+
 static func item(id: String) -> Texture2D:
 	return _load("res://assets/predmety/%s.png" % id)
 

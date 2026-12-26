@@ -8,7 +8,7 @@ const KEYS := {
 	"cast_Q": KEY_Q, "cast_W": KEY_W, "cast_E": KEY_E, "cast_R": KEY_R,
 	# Fyzická poloha klávesy: na české klávesnici je tu Z, na anglické Y.
 	"camera_lock": KEY_Y, "camera_center": KEY_SPACE,
-	"scoreboard": KEY_TAB, "recall": KEY_B, "shop": KEY_P, "stop": KEY_S,
+	"scoreboard": KEY_TAB, "extra_D": KEY_D, "extra_F": KEY_F, "recall": KEY_B, "shop": KEY_P, "stop": KEY_S,
 	"item_1": KEY_1, "item_2": KEY_2, "item_3": KEY_3, "item_4": KEY_4, "item_5": KEY_5, "item_6": KEY_6,
 }
 
@@ -152,6 +152,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		hero.order_recall()
 	if event.is_action_pressed("stop"):
 		hero.order_stop()
+	for i in 2:
+		if event.is_action_pressed(["extra_D", "extra_F"][i]) and not hero.order_extra(i, _mouse_ground()):
+			hud.refuse("DF"[i])
 	for i in Hero.ITEM_SLOTS:
 		if event.is_action_pressed("item_%d" % (i + 1)):
 			hero.use_item(i)

@@ -102,8 +102,17 @@ func hurt_lately(h: Hero, seconds := 2.0) -> bool:
 	return game.time - h.hurt_time < seconds
 
 
+## Doplňkové schopnosti na D a F.
+func extra(id: String, at: Vector2) -> bool:
+	var i := hero.extras.find(id)
+	return i >= 0 and hero.extra_cd[i] <= 0.0 and hero.order_extra(i, at)
+
+
 ## Pomoc spojencům a záchrana sebe. Zkouší se vždy, v boji i mimo něj.
 func protect() -> bool:
+	if hurt_lately(hero, 1.0) and hero.hp < hero.max_hp * 0.35 and bot.foes_at(hero.pos, 900.0) > 0:
+		if extra("stit", hero.pos) or extra("obnova", hero.pos):
+			return true
 	for s: String in Hero.SLOTS:
 		if not hero.can_cast(s):
 			continue
@@ -153,6 +162,9 @@ func _weakest(reach: float, below: float, others := false) -> Hero:
 func escape(foe: Hero, home: Vector2) -> bool:
 	if hero.edge_distance(foe) > 750.0:
 		return false
+	if hero.hp < hero.max_hp * 0.25 and hurt_lately(hero, 1.0) and hero.edge_distance(foe) < 500.0:
+		if extra("proud", home) or extra("tiha", foe.pos) or extra("skok", home) or extra("ozvena", home):
+			return true
 	for s: String in Hero.SLOTS:
 		if not hero.can_cast(s):
 			continue
@@ -184,6 +196,10 @@ func escape(foe: Hero, home: Vector2) -> bool:
 func fight(foe: Hero) -> bool:
 	var d := hero.pos.distance_to(foe.pos)
 	var close := hero.in_attack_range(foe)
+	if foe.hp < foe.max_hp * 0.45 and foe.hp > hero.damage and extra("zar", foe.pos):
+		return true
+	if not close and foe.hp < foe.max_hp * 0.6 and extra("tiha", foe.pos):
+		return true
 	for s: String in ["R", "W", "E", "Q"]:
 		if not hero.can_cast(s):
 			continue
@@ -238,6 +254,8 @@ func poke(foe: Hero) -> bool:
 
 ## Schopnosti na bestie a vlny minionů.
 func spend_on(target: Unit) -> bool:
+	if target.kind == Unit.Kind.MONSTER and target.hp <= Extras.power("lov", hero) and target.max_hp > 800.0 and extra("lov", target.pos):
+		return true
 	for s: String in Hero.SLOTS:
 		if not hero.can_cast(s):
 			continue

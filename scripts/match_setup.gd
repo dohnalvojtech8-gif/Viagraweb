@@ -12,7 +12,7 @@ var me := 2
 static func fresh() -> MatchSetup:
 	var m := MatchSetup.new()
 	for i in 10:
-		m.slots.append({"who": Who.BOT, "hero": "", "name": "", "peer": 0})
+		m.slots.append({"who": Who.BOT, "hero": "", "name": "", "peer": 0, "extras": []})
 	m.slots[2]["who"] = Who.HUMAN
 	m.slots[2]["hero"] = "dark-horn"
 	return m
@@ -52,6 +52,8 @@ func taken(hero_id: String, i: int) -> bool:
 ## Doplní hrdiny tam, kde si nikdo nevybral. Ve stejném týmu se hrdinové neopakují.
 func fill(rng: RandomNumberGenerator) -> void:
 	for i in 10:
+		if slots[i]["extras"].size() != 2:
+			slots[i]["extras"] = Extras.FOR_ROLE[role_of(i)].duplicate()
 		if slots[i]["who"] == Who.EMPTY or slots[i]["hero"] != "":
 			continue
 		var own: Array = HeroData.BY_ROLE[role_of(i)]
