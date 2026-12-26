@@ -125,6 +125,6 @@ func show_end(won: bool, h: Hero, time: float) -> void:
 	_open(false)
 	_text("Vítězství" if won else "Porážka", 96, Color(0.55, 0.85, 1.0) if won else Color(1.0, 0.45, 0.42), true)
 	_text("Čas %d:%02d     Úroveň %d" % [int(time) / 60, int(time) % 60, h.level], 26, Color(0.9, 0.88, 0.96))
-	_text("Zabití %d     Smrti %d     Last hity %d     Zlato %d" % [h.kills, h.deaths, h.last_hits, roundi(h.gold)], 26, Color(0.9, 0.88, 0.96))
+	_text("Zabití %d     Smrti %d     Zabité miniony %d     Zlato %d" % [h.kills, h.deaths, h.minion_kills, roundi(h.gold)], 26, Color(0.9, 0.88, 0.96))
 	_button("Hrát znovu", func() -> void: restart.emit(), true)
 	_button("Konec", get_tree().quit)

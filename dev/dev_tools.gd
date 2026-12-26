@@ -46,8 +46,8 @@ func _simulate(seed_: int) -> void:
 				away[i] += 1
 		most = maxi(most, g.units.size())
 		if int(g.time) % 300 == 0 and int(g.time - step) % 300 != 0:
-			print("  %2d min: úroveň %d/%d, last hity %d/%d, zabití %d/%d, věže %d/%d" % [int(g.time) / 60, a.level, b.level,
-				a.last_hits, b.last_hits, a.kills, b.kills, _towers(g, 0), _towers(g, 1)])
+			print("  %2d min: úroveň %d/%d, miniony %d/%d, zabití %d/%d, věže %d/%d" % [int(g.time) / 60, a.level, b.level,
+				a.minion_kills, b.minion_kills, a.kills, b.kills, _towers(g, 0), _towers(g, 1)])
 	print("SIM %d: vítěz %d, čas %.1f min, úroveň %d/%d, zlato %d/%d, nejvíc jednotek %d" % [seed_, g.winner, g.time / 60.0,
 		a.level, b.level, roundi(a.gold), roundi(b.gold), most])
 	print("  mimo linii (s): ", away[0] / 60, " / ", away[1] / 60, ", smrti ", a.deaths, "/", b.deaths)
@@ -118,7 +118,7 @@ func _check() -> void:
 	_run(g, 0.9)
 	_expect("Útok ubere 50", is_equal_approx(m.hp, 10.0), str(m.hp))
 	_run(g, 1.6)
-	_expect("Last hit dá zlato", a.gold == 60.0 and a.last_hits == 1, str(a.gold))
+	_expect("Last hit dá zlato", a.gold == 60.0 and a.minion_kills == 1, str(a.gold))
 	_expect("Zkušenosti za miniona poblíž", a.xp == 90.0, str(a.xp))
 	var m2 := _dummy(g, Vector2(300, 0))
 	g.deal(null, m2, 9999.0)

@@ -286,7 +286,7 @@ func _team_color(team: int) -> Color:
 func _reward_minion(killer: Hero, m: Minion) -> void:
 	# Zlato jen za last hit.
 	if killer:
-		killer.last_hits += 1
+		killer.minion_kills += 1
 		_give_gold(killer, m.gold, m)
 	# Zkušenosti si rozdělí hrdinové poblíž.
 	var near: Array[Hero] = []

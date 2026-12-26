@@ -223,12 +223,12 @@ func _draw_panel() -> void:
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * hero.hp / hero.max_hp, 11)), Color(1, 1, 1, 0.14))
 	draw_rect(bar, Color(0, 0, 0, 0.8), false, 2.0)
 	_label("%d / %d" % [ceili(hero.hp), roundi(hero.max_hp)], bar.get_center() + Vector2(0, 7), 19, Color.WHITE)
-	# Zlato, last hity, útok
+	# Zlato, zabité miniony, útok
 	var x := b.x + 246
 	_label("Zlato", Vector2(x, b.y - 122), 15, Color(0.75, 0.72, 0.8), HORIZONTAL_ALIGNMENT_LEFT)
 	_label(str(roundi(hero.gold)), Vector2(x, b.y - 99), 24, Color(1.0, 0.82, 0.35), HORIZONTAL_ALIGNMENT_LEFT)
-	_label("Last hity", Vector2(x, b.y - 74), 15, Color(0.75, 0.72, 0.8), HORIZONTAL_ALIGNMENT_LEFT)
-	_label(str(hero.last_hits), Vector2(x, b.y - 51), 24, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
+	_label("Miniony", Vector2(x, b.y - 74), 15, Color(0.75, 0.72, 0.8), HORIZONTAL_ALIGNMENT_LEFT)
+	_label(str(hero.minion_kills), Vector2(x, b.y - 51), 24, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
 	_label("Útok %d" % roundi(hero.damage), Vector2(x, b.y - 20), 17, Color(0.9, 0.85, 0.8), HORIZONTAL_ALIGNMENT_LEFT)
 
 	var mouse := get_viewport().get_mouse_position()
