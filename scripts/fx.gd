@@ -14,13 +14,20 @@ var _plane := PlaneMesh.new()
 ## Každý efekt jednou předem vykreslí za nabídkou, aby se napoprvé v boji nezasekl.
 func warm_up(at: Vector2) -> void:
 	var c := game.heroes[0]
-	for n: Node3D in [eclipse(at), blue_field(at), red_bolt(Vector2.RIGHT, at), orb(c)]:
+	for kind: String in ["red_bolt", "blue_field", "eclipse", "spear", "geyser", "depth", "dusk", "sunfall", "quake", "stone_wall", "light_wall",
+			"lava", "chain", "shell", "cannon", "bullet", "storm", "arrow", "seed", "trap", "rain", "curse", "pearl", "coin", "orb"]:
+		var n := spell_node({"kind": kind, "color": VIOLET, "radius": 200.0, "time": 1.0, "team": 0}, {"at": at, "dir": Vector2.RIGHT, "life": 1.0}, c)
 		get_tree().create_timer(1.5).timeout.connect(n.queue_free)
-	eclipse_burst(at)
+	eclipse_burst(at, 200.0)
 	mark_burst(c)
 	red_impact(c)
 	shadow_burst(at)
 	level_up(c)
+	arc(at, Vector2.RIGHT, 200.0, 90.0, VIOLET)
+	beam(at, at + Vector2(300, 0), VIOLET, 60.0)
+	aura(c, 1.0, VIOLET)
+	echo(c, at + Vector2(100, 0))
+	heal(c, 1.0)
 
 
 func marker(mode: int, color: Color, energy := 1.0) -> MeshInstance3D:
@@ -118,9 +125,9 @@ func orb(caster: Unit) -> Node3D:
 	var size := 0.09
 	if caster.kind == Unit.Kind.TOWER:
 		size = 0.24
-	elif caster.kind == Unit.Kind.HERO:
+	elif caster is Hero:
 		size = 0.13
-		color = RED.lerp(VIOLET, 0.35)
+		color = (caster as Hero).kit.color("P")
 	elif caster is Minion and (caster as Minion).type == "siege":
 		size = 0.18
 	Models.add(n, Models.sphere(size), Models.mat(color, 0.4, 0.0, 4.0)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -136,10 +143,10 @@ func orb(caster: Unit) -> Node3D:
 
 
 func spark(target: Unit, attacker: Unit) -> void:
-	if game.headless or attacker == null or attacker.kind == Unit.Kind.MINION:
+	if attacker == null or attacker.kind == Unit.Kind.MINION or not shown(target.pos):
 		return
 	var at := target.visual_position() + Vector3(0, target.height * 0.5, 0)
-	var color := RED.lerp(VIOLET, 0.35) if attacker.kind == Unit.Kind.HERO else Models.TEAM[attacker.team] as Color
+	var color := (attacker as Hero).kit.color("P") if attacker is Hero else Models.TEAM[attacker.team] as Color
 	burst(at, color, 14, 5.5, 0.07, 0.35)
 	flash(at, color, 3.0, 3.5, 0.15)
 	if attacker.kind == Unit.Kind.TOWER:
@@ -167,7 +174,7 @@ func red_bolt(direction: Vector2, at: Vector2) -> Node3D:
 
 
 func red_impact(u: Unit) -> void:
-	if game.headless:
+	if not shown(u.pos):
 		return
 	var at := u.visual_position() + Vector3(0, u.height * 0.5, 0)
 	burst(at, RED, 34, 9.0, 0.09, 0.5)
@@ -177,7 +184,7 @@ func red_impact(u: Unit) -> void:
 
 
 func mark_burst(u: Unit) -> void:
-	if game.headless:
+	if not shown(u.pos):
 		return
 	var at := u.visual_position() + Vector3(0, u.height * 0.6, 0)
 	burst(at, BLUE, 22, 7.0, 0.09, 0.5)
@@ -188,7 +195,7 @@ func mark_burst(u: Unit) -> void:
 # --- Plochy ---
 
 func blue_field(center: Vector2) -> Node3D:
-	var a: Dictionary = Balance.ABILITIES["W"]
+	var a: Dictionary = HeroData.of("dark-horn")["W"]
 	var n := Node3D.new()
 	var swirl := marker(2, BLUE, 1.5)
 	swirl.scale = Vector3.ONE * a["radius"] * 0.01
@@ -214,11 +221,10 @@ func blue_field(center: Vector2) -> Node3D:
 	return n
 
 
-func eclipse(center: Vector2) -> Node3D:
-	var a: Dictionary = Balance.ABILITIES["R"]
+func eclipse(center: Vector2, radius: float, time: float) -> Node3D:
 	var n := Node3D.new()
 	var swirl := marker(2, VIOLET, 1.5)
-	swirl.scale = Vector3.ONE * a["radius"] * 0.01
+	swirl.scale = Vector3.ONE * radius * 0.01
 	n.add_child(swirl)
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/dark_sphere.gdshader")
@@ -235,7 +241,6 @@ func eclipse(center: Vector2) -> Node3D:
 	l.position.y = 2.0
 	n.add_child(l)
 	_hold(n, Arena.to_world(center))
-	var time: float = a["pull_time"]
 	var t := ball.create_tween()
 	t.tween_property(ball, "scale", Vector3.ONE * 1.15, time * 0.8).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	t.parallel().tween_property(halo, "rotation:y", 9.0, time)
@@ -243,14 +248,13 @@ func eclipse(center: Vector2) -> Node3D:
 	return n
 
 
-func eclipse_burst(center: Vector2) -> void:
-	if game.headless:
+func eclipse_burst(center: Vector2, reach := 340.0) -> void:
+	if not shown(center):
 		return
 	var at := Arena.to_world(center, 1.4)
 	burst(at, RED, 30, 10.0, 0.13, 0.6)
 	burst(at, BLUE, 30, 10.0, 0.13, 0.6)
 	flash(at, VIOLET, 12.0, 14.0, 0.45)
-	var reach: float = Balance.ABILITIES["R"]["radius"]
 	wave(center, reach * 1.25, VIOLET, 0.55, 3.0)
 	wave(center, reach * 0.8, Color(1.0, 0.85, 1.0), 0.3, 3.0)
 	burst(Arena.to_world(center, 0.4), Color(0.25, 0.22, 0.32), 26, 9.0, 0.2, 0.8, 0.05)
@@ -282,6 +286,444 @@ func hero_death(h: Hero) -> void:
 
 func order_ping(at: Vector2, attack: bool) -> void:
 	wave(at, 65.0, Color(1.0, 0.3, 0.25) if attack else Color(0.4, 0.95, 0.75), 0.35, 1.4)
+
+
+# --- Schopnosti ---
+
+func _glow(color: Color, alpha := 1.0, energy := 1.0) -> StandardMaterial3D:
+	var m := Models.mat(Color(color * energy, alpha), 0.3)
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+
+func _part(parent: Node3D, mesh: Mesh, m: Material, at := Vector3.ZERO, rot := Vector3.ZERO) -> MeshInstance3D:
+	var i := Models.add(parent, mesh, m, at, rot)
+	i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return i
+
+
+func _light(parent: Node3D, color: Color, reach: float, energy: float, y := 0.5) -> void:
+	var l := OmniLight3D.new()
+	l.light_color = color
+	l.omni_range = reach
+	l.light_energy = energy
+	l.position.y = y
+	parent.add_child(l)
+
+
+## Vzhled kouzla podle popisu. Stejně ho postaví hostitel i ostatní hráči.
+func spell_node(look: Dictionary, motion: Dictionary, caster: Unit) -> Node3D:
+	var at: Vector2 = motion["at"]
+	var color: Color = look.get("color", VIOLET)
+	var radius: float = look.get("radius", 100.0) * 0.01
+	var kind: String = look["kind"]
+	match kind:
+		"orb": return orb(caster)
+		"red_bolt": return red_bolt(motion["dir"], at)
+		"blue_field": return blue_field(at)
+		"eclipse": return eclipse(at, radius * 100.0, look["time"])
+	var n := Node3D.new()
+	if motion.has("dir"):
+		var d: Vector2 = motion["dir"]
+		n.rotation.y = atan2(-d.x, -d.y)
+	var height := 1.1
+	match kind:
+		"spear", "arrow", "shell", "bullet", "chain", "curse", "pearl", "cannon":
+			_projectile(n, kind, color)
+		"quake":
+			height = 0.05
+			for i in 7:
+				_part(n, Models.prism(0.0, 0.16 + 0.04 * (i % 3), 0.7 + 0.25 * (i % 2), 5), Models.mat(color.darkened(0.45), 0.8, 0.0, 0.5),
+					Vector3((i - 3) * 0.27, 0.2, absf(i - 3) * 0.16), Vector3(-0.35, 0, (3 - i) * 0.12))
+			_part(n, Models.tube([Vector3(0, 0.25, -0.4), Vector3(0, 0.3, 0.3), Vector3(0, 0.1, 2.2)], [0.1, 0.9, 0.0]), _glow(color, 0.35))
+			_light(n, color, 4.0, 3.0)
+		"geyser", "sunfall", "moonfall", "rain":
+			height = 0.0
+			var ring := marker(0, color, 1.8)
+			ring.scale = Vector3.ONE * radius
+			ring.material_override.set_shader_parameter("fill", 0.18)
+			n.add_child(ring)
+			var grow := marker(0, color, 1.0)
+			grow.material_override.set_shader_parameter("fill", 0.3)
+			grow.scale = Vector3.ONE * 0.05
+			n.add_child(grow)
+			var wait: float = maxf(0.1, motion.get("life", 0.8))
+			if kind == "rain":
+				_rain(n, radius, color, wait)
+			elif kind != "geyser":
+				var ball := _part(n, Models.sphere(0.8), Models.mat(color, 0.4, 0.0, 4.0), Vector3(0, 13, -3))
+				_light(ball, color, 12.0, 5.0, 0.0)
+				ball.create_tween().tween_property(ball, "position", Vector3(0, 0.6, 0), wait).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+			grow.create_tween().tween_property(grow, "scale", Vector3.ONE * radius, wait)
+		"dusk", "storm", "depth", "lava":
+			height = 0.0
+			var swirl := marker(2, color, 1.4)
+			swirl.scale = Vector3.ONE * radius
+			n.add_child(swirl)
+			_light(n, color, radius * 2.2, 3.0, 1.0)
+			if kind == "depth":
+				var dome := Models.sphere(radius)
+				_part(n, dome, _glow(color, 0.16))
+			elif kind == "lava":
+				for i in 10:
+					var o := Vector3(sin(i * 2.4), 0, cos(i * 2.4)) * radius * (0.25 + 0.07 * i)
+					_part(n, Models.box(0.5, 0.05, 0.16), Models.mat(Color(1.0, 0.4, 0.08), 0.4, 0.0, 3.0), o + Vector3(0, 0.05, 0), Vector3(0, i * 1.3, 0))
+			elif kind == "dusk":
+				for i in 7:
+					_part(n, Models.sphere(0.09), Models.mat(color.lerp(Color(0.5, 0.5, 1.0), i / 7.0), 0.4, 0.0, 4.0), Vector3(sin(i * 0.9), 0, cos(i * 0.9)) * radius * 0.7 + Vector3(0, 0.5 + 0.2 * (i % 3), 0))
+		"stone_wall":
+			height = 0.0
+			var rock := Models.mat(Color(0.32, 0.27, 0.25), 0.95)
+			var hot := Models.mat(Color(1.0, 0.4, 0.1), 0.4, 0.0, 2.5)
+			for i in 7:
+				var x := (i - 3) / 3.0 * radius
+				var b := Models.add(n, Models.box(radius * 0.36, 2.0 + 0.4 * (i % 2), 0.85), rock, Vector3(x, -1.6, 0), Vector3(0.05, 0.1 * ((i % 3) - 1), 0))
+				_part(b, Models.box(0.09, 1.2, 0.88), hot)
+				b.create_tween().tween_property(b, "position:y", 0.95, 0.22 + 0.03 * i).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		"light_wall":
+			height = 0.0
+			var pane := _part(n, Models.box(radius * 2.0, 2.4, 0.06), _glow(color, 0.38), Vector3(0, 1.2, 0))
+			for i in 5:
+				_part(n, Models.box(0.07, 2.6, 0.1), Models.mat(color, 0.3, 0.0, 3.5), Vector3((i - 2) * radius * 0.5, 1.3, 0))
+			_light(n, color, 6.0, 3.0, 1.2)
+			pane.scale.y = 0.1
+			pane.create_tween().tween_property(pane, "scale:y", 1.0, 0.18)
+		"trap":
+			height = 0.0
+			for i in 6:
+				var o := Vector3(sin(TAU * i / 6.0), 0, cos(TAU * i / 6.0))
+				_part(n, Models.tube([o * 0.75, o * 0.6 + Vector3(0, 0.35, 0), o * 0.2 + Vector3(0, 0.28, 0)], [0.07, 0.05, 0.01], 6), Models.mat(Color(0.32, 0.25, 0.14), 0.9))
+			_part(n, Models.sphere(0.12), Models.mat(color, 0.4, 0.0, 2.5), Vector3(0, 0.15, 0))
+			n.set_meta("owner_only", caster.team)
+		"seed":
+			height = 0.0
+			_part(n, Models.prism(0.02, 0.05, 1.0, 5), Models.mat(Color(0.35, 0.5, 0.2), 0.8), Vector3(0, 0.5, 0))
+			_part(n, Models.sphere(0.2), Models.mat(color, 0.3, 0.0, 4.0), Vector3(0, 1.1, 0))
+			_light(n, color, 7.0, 3.0, 1.1)
+		"coin":
+			height = 0.0
+			var coin := _part(n, Models.prism(0.24, 0.24, 0.06, 18), Models.mat(Color(1.0, 0.78, 0.25), 0.25, 0.7, 1.0), Vector3(0, 0.55, 0), Vector3(PI / 2, 0, 0))
+			coin.create_tween().set_loops().tween_property(coin, "rotation:y", TAU, 1.4).from(0.0)
+			_light(n, Color(1.0, 0.75, 0.3), 2.2, 1.5)
+			n.set_meta("owner_only", caster.team)
+	_hold(n, Arena.to_world(at, height))
+	return n
+
+
+func _projectile(n: Node3D, kind: String, color: Color) -> void:
+	var hot := Models.mat(color.lightened(0.35), 0.3, 0.0, 5.0)
+	var tail := _glow(color, 0.5)
+	match kind:
+		"spear":
+			_part(n, Models.tube([Vector3(0, 0, -1.3), Vector3(0, 0, -0.7), Vector3(0, 0, 0.9)], [0.0, 0.17, 0.04], 6), hot)
+			_part(n, Models.tube([Vector3(0, 0, -1.0), Vector3(0, 0, 0), Vector3(0, 0, 2.6)], [0.1, 0.4, 0.0]), tail)
+		"arrow":
+			_part(n, Models.tube([Vector3(0, 0, -0.9), Vector3(0, 0, -0.6), Vector3(0, 0, 0.7)], [0.0, 0.08, 0.03], 5), hot)
+			_part(n, Models.tube([Vector3(0, 0, -0.6), Vector3(0, 0, 0), Vector3(0, 0, 2.0)], [0.04, 0.2, 0.0], 6), tail)
+		"bullet":
+			_part(n, Models.sphere(0.13), hot)
+			_part(n, Models.tube([Vector3(0, 0, -0.1), Vector3(0, 0, 0.2), Vector3(0, 0, 2.4)], [0.1, 0.18, 0.0], 6), tail)
+		"shell", "cannon":
+			var k := 2.6 if kind == "cannon" else 1.0
+			var core := ShaderMaterial.new()
+			core.shader = load("res://shaders/dark_sphere.gdshader")
+			_part(n, Models.sphere(0.26 * k), core)
+			_part(n, Models.tube([Vector3(0, 0, -0.4 * k), Vector3(0, 0, 0), Vector3(0, 0, 2.6 * k)], [0.1 * k, 0.42 * k, 0.0]), tail)
+		"chain":
+			for i in 9:
+				var link := TorusMesh.new()
+				link.inner_radius = 0.07
+				link.outer_radius = 0.14
+				link.rings = 10
+				link.ring_segments = 6
+				_part(n, link, Models.mat(Color(0.75, 0.6, 0.45), 0.4, 0.8, 0.4), Vector3(0, 0, i * 0.2), Vector3(0, 0, PI / 2 * (i % 2)))
+			_part(n, Models.prism(0.0, 0.2, 0.5, 4), hot, Vector3(0, 0, -0.3), Vector3(-PI / 2, 0, 0))
+		"curse":
+			for i in 4:
+				_part(n, Models.tube([Vector3(sin(i * 1.6) * 0.3, cos(i * 1.6) * 0.3, -0.3), Vector3(sin(i * 1.6 + 1.0) * 0.35, cos(i * 1.6 + 1.0) * 0.35, 0.5), Vector3(0, 0, 1.7)], [0.03, 0.08, 0.0], 5), Models.mat(Color(0.92, 0.88, 0.7), 0.9, 0.0, 0.7))
+			_part(n, Models.sphere(0.2), hot)
+		"pearl":
+			var dark := Models.mat(Color(0.12, 0.05, 0.2), 0.08, 0.6)
+			dark.rim_enabled = true
+			_part(n, Models.sphere(0.24), dark)
+			_part(n, Models.sphere(0.34), _glow(color, 0.3))
+			_part(n, Models.tube([Vector3(0, 0, -0.1), Vector3(0, 0, 0.3), Vector3(0, 0, 2.0)], [0.1, 0.24, 0.0], 7), tail)
+	_light(n, color, 6.0 if kind == "cannon" else 4.0, 3.5, 0.0)
+
+
+func _rain(n: Node3D, radius: float, color: Color, time: float) -> void:
+	var p := CPUParticles3D.new()
+	p.amount = 60
+	p.lifetime = 0.5
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(radius * 0.75, 0.2, radius * 0.75)
+	p.position.y = 8.0
+	p.direction = Vector3.DOWN
+	p.spread = 2.0
+	p.initial_velocity_min = 15.0
+	p.initial_velocity_max = 18.0
+	var m := Models.prism(0.02, 0.05, 1.1, 4)
+	m.material = Models.mat(color, 0.4, 0.0, 3.0)
+	p.mesh = m
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(p)
+	get_tree().create_timer(maxf(0.1, time - 0.4)).timeout.connect(func() -> void:
+		if is_instance_valid(p):
+			p.emitting = false)
+
+
+func spell_end(node: Node3D, look: Dictionary, at: Vector2) -> void:
+	if look["kind"] in ["stone_wall", "light_wall"]:
+		var t := node.create_tween()
+		t.tween_property(node, "position:y", -2.6, 0.3).set_ease(Tween.EASE_IN)
+		t.tween_callback(node.queue_free)
+		return
+	if look["kind"] == "coin":
+		burst(Arena.to_world(at, 0.5), Color(1.0, 0.8, 0.3), 8, 3.0, 0.05, 0.35)
+	node.queue_free()
+
+
+func impact(u: Unit, color: Color) -> void:
+	var at := u.visual_position() + Vector3(0, u.height * 0.5, 0)
+	burst(at, color, 22, 7.5, 0.08, 0.45)
+	flash(at, color, 5.0, 6.0, 0.2)
+	wave(u.pos, 140.0, color, 0.3, 2.0)
+
+
+func ring(at: Vector2, radius: float, color: Color) -> void:
+	wave(at, radius, color, 0.45, 2.4)
+	burst(Arena.to_world(at, 0.5), color, 16, 4.5, 0.07, 0.5)
+
+
+func blast(at: Vector2, radius: float, color: Color) -> void:
+	wave(at, radius * 1.1, color, 0.45, 2.8)
+	burst(Arena.to_world(at, 0.8), color, 34, 9.0, 0.12, 0.6)
+	burst(Arena.to_world(at, 0.3), Color(0.25, 0.22, 0.28), 14, 7.0, 0.18, 0.7, 0.05)
+	flash(Arena.to_world(at, 1.4), color, 9.0, 9.0, 0.35)
+	_nudge(at, 0.14)
+
+
+func _nudge(at: Vector2, amount: float) -> void:
+	if game.player and at.distance_to(game.player.pos) < 1300.0:
+		game.impact.emit(amount)
+
+
+## Seknutí: rychle se rozevře srpek světla.
+func arc(at: Vector2, dir: Vector2, reach: float, angle: float, color: Color) -> void:
+	if not shown(at):
+		return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var r := reach * 0.01
+	var steps := 18
+	var half := deg_to_rad(angle * 0.5)
+	for i in steps + 1:
+		var a := lerpf(-half, half, float(i) / steps)
+		var thin := sin(PI * i / steps)
+		for k: float in [r * (1.0 - 0.45 * thin), r]:
+			st.set_color(Color(1, 1, 1, thin))
+			st.add_vertex(Vector3(sin(a) * k, 0, -cos(a) * k))
+	for i in steps:
+		var v := i * 2
+		for j: int in [v, v + 1, v + 2, v + 2, v + 1, v + 3]:
+			st.add_index(j)
+	var m := _glow(color, 0.9, 2.2)
+	m.vertex_color_use_as_albedo = true
+	var n := Node3D.new()
+	_part(n, st.commit(), m)
+	n.rotation.y = atan2(-dir.x, -dir.y)
+	_hold(n, Arena.to_world(at, 0.9))
+	var t := n.create_tween()
+	n.scale = Vector3.ONE * 0.55
+	t.tween_property(n, "scale", Vector3.ONE, 0.1).set_ease(Tween.EASE_OUT)
+	t.parallel().tween_property(n, "rotation:y", n.rotation.y - 0.35, 0.22)
+	t.tween_property(m, "albedo_color:a", 0.0, 0.14)
+	t.tween_callback(n.queue_free)
+	flash(Arena.to_world(at + dir * reach * 0.5, 1.0), color, 4.0, 4.0, 0.15)
+
+
+## Základní útok zblízka.
+func swing(h: Hero, at: Vector2, color: Color) -> void:
+	arc(h.pos, (at - h.pos).normalized(), minf(h.pos.distance_to(at) + 40.0, 330.0), 80.0, color)
+
+
+func beam(from: Vector2, to: Vector2, color: Color, width: float) -> void:
+	if not shown(from) and not shown(to):
+		return
+	var length := from.distance_to(to) * 0.01
+	var n := Node3D.new()
+	var m := _glow(color, 0.85, 2.0)
+	var core := _glow(Color.WHITE, 0.9, 1.6)
+	var r := width * 0.01
+	_part(n, Models.tube([Vector3(0, 0, 0), Vector3(0, 0, -length * 0.1), Vector3(0, 0, -length)], [0.02, r * 0.55, r * 0.55], 10), m)
+	_part(n, Models.tube([Vector3(0, 0, 0), Vector3(0, 0, -length * 0.1), Vector3(0, 0, -length)], [0.01, r * 0.2, r * 0.2], 8), core)
+	var d := to - from
+	n.rotation.y = atan2(-d.x, -d.y)
+	_hold(n, Arena.to_world(from, 1.2))
+	var t := n.create_tween()
+	t.tween_property(m, "albedo_color:a", 0.0, 0.35)
+	t.parallel().tween_property(core, "albedo_color:a", 0.0, 0.25)
+	t.tween_callback(n.queue_free)
+	flash(Arena.to_world((from + to) * 0.5, 1.2), color, 8.0, 6.0, 0.3)
+
+
+func tracer(from: Unit, to: Unit, color: Color) -> void:
+	beam(from.pos, to.pos, color, 9.0)
+	burst(to.visual_position() + Vector3(0, to.height * 0.5, 0), color, 6, 4.0, 0.06, 0.3)
+
+
+## Stopa za hrdinou při skoku.
+func trail(h: Unit, time: float, color: Color) -> void:
+	for i in clampi(int(time / 0.05), 2, 14):
+		get_tree().create_timer(i * 0.05).timeout.connect(func() -> void:
+			if is_instance_valid(h):
+				burst(h.visual_position() + Vector3(0, 0.7, 0), color, 7, 1.6, 0.14, 0.45, 1.6))
+
+
+func geyser(at: Vector2, radius: float, color: Color) -> void:
+	blast(at, radius, color)
+	if not shown(at):
+		return
+	var n := Node3D.new()
+	var m := _glow(color, 0.55)
+	_part(n, Models.tube([Vector3.ZERO, Vector3(0, 1.5, 0), Vector3(0, 3.6, 0), Vector3(0, 4.6, 0)], [radius * 0.009, radius * 0.006, radius * 0.007, 0.0], 14), m)
+	_hold(n, Arena.to_world(at))
+	n.scale = Vector3(1, 0.1, 1)
+	var t := n.create_tween()
+	t.tween_property(n, "scale:y", 1.0, 0.14).set_ease(Tween.EASE_OUT)
+	t.tween_property(m, "albedo_color:a", 0.0, 0.5)
+	t.tween_callback(n.queue_free)
+
+
+## Záře kolem hrdiny po dobu účinku.
+func aura(h: Unit, time: float, color: Color) -> void:
+	if not shown(h.pos):
+		return
+	var n := Node3D.new()
+	var m := marker(0, color, 2.0)
+	m.scale = Vector3.ONE * (h.radius * 0.01 + 0.5)
+	n.add_child(m)
+	_part(n, Models.tube([Vector3(0, 0.05, 0), Vector3(0, 1.2, 0), Vector3(0, 2.4, 0)], [h.radius * 0.012 + 0.25, h.radius * 0.011 + 0.2, 0.1], 18), _glow(color, 0.16))
+	_light(n, color, 4.0, 2.0, 1.0)
+	h.add_child(n)
+	n.create_tween().tween_interval(time).finished.connect(n.queue_free)
+
+
+func heal(h: Unit, _amount: float) -> void:
+	var green := Color(0.4, 1.0, 0.55)
+	wave(h.pos, 130.0, green, 0.5, 1.8)
+	burst(h.visual_position() + Vector3(0, 0.6, 0), green, 18, 4.0, 0.08, 0.8, 3.0)
+
+
+func volcano(at: Vector2, radius: float) -> void:
+	slam(at, radius)
+	flash(Arena.to_world(at, 1.5), Color(1.0, 0.4, 0.1), 12.0, 12.0, 0.5)
+
+
+func puddle(at: Vector2, color: Color) -> void:
+	burst(Arena.to_world(at, 0.3), Color(0.06, 0.12, 0.16), 26, 3.0, 0.2, 0.7, 0.4)
+	wave(at, 200.0, color, 0.6, 1.4)
+
+
+## Odpočet nad označeným soupeřem.
+func clock(u: Unit, time: float, color: Color) -> void:
+	if not shown(u.pos):
+		return
+	var n := Node3D.new()
+	var face := TorusMesh.new()
+	face.inner_radius = 0.38
+	face.outer_radius = 0.45
+	_part(n, face, Models.mat(color, 0.3, 0.0, 3.5), Vector3.ZERO, Vector3(PI / 2, 0, 0))
+	var hand := Models.pivot(n, "Hand")
+	_part(hand, Models.prism(0.0, 0.07, 0.42, 4), Models.mat(Color.WHITE, 0.3, 0.0, 2.5), Vector3(0, 0.2, 0))
+	n.position.y = u.height + 1.0
+	u.add_child(n)
+	var t := n.create_tween()
+	t.tween_property(hand, "rotation:z", -TAU, time)
+	t.tween_callback(n.queue_free)
+
+
+## Průsvitný dvojník sekne po cíli a zmizí.
+func echo(h: Hero, at: Vector2) -> void:
+	if not shown(at):
+		return
+	var dir := (at - h.pos).normalized()
+	var from := at - dir.rotated(randf_range(-1.3, 1.3)) * 150.0
+	var n := _shade(h, from, 0.35)
+	n.rotation.y = atan2(from.x - at.x, from.y - at.y)
+	n.create_tween().tween_property(n, "position", Arena.to_world(at - (at - from).normalized() * 60.0), 0.18)
+	arc(from, (at - from).normalized(), 190.0, 100.0, Color(1.0, 0.85, 0.5))
+
+
+## Obrys hrdiny zůstane stát na místě.
+func ghost(h: Hero, at: Vector2, time: float) -> void:
+	if shown(at):
+		_shade(h, at, time)
+
+
+func _shade(h: Hero, at: Vector2, time: float) -> Node3D:
+	var n := Node3D.new()
+	var m := _glow(Color(1.0, 0.8, 0.45), 0.4)
+	_part(n, Models.tube([Vector3(0, 0.05, 0), Vector3(0, 0.8, 0), Vector3(0, 1.5, 0), Vector3(0, 1.75, 0)], [0.32, 0.24, 0.36, 0.1], 10), m)
+	_part(n, Models.sphere(0.18), m, Vector3(0, 1.98, 0))
+	_part(n, Models.box(0.06, 0.12, 1.3), m, Vector3(0.4, 1.3, -0.6), Vector3(0.3, 0, 0))
+	n.rotation.y = atan2(-h.facing.x, -h.facing.y)
+	_hold(n, Arena.to_world(at))
+	var t := create_tween()
+	t.tween_interval(time * 0.6)
+	t.tween_property(m, "albedo_color:a", 0.0, time * 0.4)
+	t.tween_callback(n.queue_free)
+	return n
+
+
+func dig(at: Vector2) -> void:
+	burst(Arena.to_world(at, 0.2), Color(0.28, 0.2, 0.13), 40, 7.0, 0.2, 0.8, 0.05)
+	wave(at, 170.0, Color(0.6, 0.45, 0.3), 0.4, 1.0)
+
+
+func roots(at: Vector2, radius: float, color: Color) -> void:
+	wave(at, radius, color, 0.6, 2.4)
+	burst(Arena.to_world(at, 0.3), color, 30, 6.0, 0.1, 0.8)
+	if not shown(at):
+		return
+	var n := Node3D.new()
+	var bark := Models.mat(Color(0.26, 0.19, 0.12), 0.95)
+	for i in 9:
+		var a := TAU * i / 9.0
+		var o := Vector3(sin(a), 0, cos(a)) * radius * 0.01 * (0.55 + 0.4 * (i % 2))
+		_part(n, Models.tube([o + Vector3(0, -0.3, 0), o * 1.05 + Vector3(0, 0.8, 0), o * 0.85 + Vector3(0, 1.5, 0), o * 0.6 + Vector3(0, 1.7, 0)], [0.16, 0.12, 0.07, 0.01], 6), bark)
+	_hold(n, Arena.to_world(at, -1.8))
+	var t := n.create_tween()
+	t.tween_property(n, "position:y", 0.0, 0.18).set_ease(Tween.EASE_OUT)
+	t.tween_interval(0.7)
+	t.tween_property(n, "position:y", -2.2, 0.35)
+	t.tween_callback(n.queue_free)
+
+
+func sunburst(at: Vector2, radius: float, color: Color) -> void:
+	blast(at, radius, color)
+	if not shown(at):
+		return
+	var n := Node3D.new()
+	var m := _glow(color, 0.7)
+	for i in 10:
+		var a := TAU * i / 10.0
+		_part(n, Models.box(0.12, 0.05, radius * 0.01), m, Vector3(sin(a), 0, cos(a)) * radius * 0.005, Vector3(0, a, 0))
+	_hold(n, Arena.to_world(at, 0.5))
+	n.scale = Vector3.ONE * 0.2
+	var t := n.create_tween()
+	t.tween_property(n, "scale", Vector3.ONE, 0.2).set_ease(Tween.EASE_OUT)
+	t.tween_property(m, "albedo_color:a", 0.0, 0.35)
+	t.tween_callback(n.queue_free)
+
+
+## Příchod na místo oživení po návratu nebo smrti.
+func arrive(at: Vector2) -> void:
+	wave(at, 200.0, BLUE, 0.6, 1.8)
+	burst(Arena.to_world(at, 0.6), Color(0.6, 0.85, 1.0), 24, 5.0, 0.08, 0.8)
 
 
 func minion_death(u: Unit) -> void:

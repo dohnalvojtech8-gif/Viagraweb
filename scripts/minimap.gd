@@ -11,7 +11,6 @@ var game: Game
 var hero: Hero
 var camera: CameraRig
 var _known := {}               ## které tábory byly naposledy plné
-var portrait: Texture2D = load("res://assets/dark-horn-portret.jpg")
 
 
 func setup(g: Game, h: Hero, fog: Texture2D) -> void:
@@ -141,12 +140,6 @@ func _draw_unit(u: Unit) -> void:
 
 func _draw_hero(h: Hero, r: float) -> void:
 	var p := to_map(Arena.to_logic(h.visual_position()))
-	var pts := PackedVector2Array()
-	var uvs := PackedVector2Array()
-	for i in 24:
-		var o := Vector2.from_angle(TAU * i / 24.0)
-		pts.append(p + o * r)
-		uvs.append(Vector2(0.5, 0.5) + o * 0.46)
 	draw_circle(p, r + 3.0, Color(0, 0, 0, 0.85))
-	draw_colored_polygon(pts, Color.WHITE, uvs, portrait)
+	Art.round_face(self, h.hero_id, p, r)
 	draw_arc(p, r + 1.0, 0, TAU, 28, Color(0.4, 0.95, 0.5) if h == hero else TEAM[h.team], 2.5, true)

@@ -152,7 +152,7 @@ static func _collect(node: Node3D, at: Transform3D, into: Dictionary) -> void:
 
 # --- Dark Horn ---
 
-static func dress_hero(h: DarkHorn) -> void:
+static func dress_dark_horn(h: Hero) -> void:
 	var enemy := h.team == 1
 	var cloth := mat(Color(0.085, 0.065, 0.17) if not enemy else Color(0.19, 0.045, 0.075), 0.75)
 	cloth.cull_mode = BaseMaterial3D.CULL_DISABLED

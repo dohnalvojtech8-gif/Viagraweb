@@ -43,7 +43,7 @@ func provoke(by: Hero) -> void:
 
 func tick(delta: float) -> void:
 	super(delta)
-	if not awake:
+	if not awake or not alive or controlled(delta):
 		return
 	if type == "wanderer":
 		_wander(delta)
@@ -59,7 +59,7 @@ func tick(delta: float) -> void:
 		returning = windup_left <= 0.0 and (hp < max_hp or pos.distance_to(home) > 5.0)
 		return
 	var t := attack_target
-	if not t.can_be_hit() or t.pos.distance_to(home) > Balance.CAMP_LEASH:
+	if not game.can_harm(self, t) or t.stealth_left > 0.0 or t.pos.distance_to(home) > Balance.CAMP_LEASH:
 		attack_target = _other_target()
 		return
 	if windup_left > 0.0:
@@ -72,7 +72,7 @@ func tick(delta: float) -> void:
 
 func _other_target() -> Unit:
 	for h in game.heroes:
-		if h.can_be_hit() and h.pos.distance_to(home) < Balance.CAMP_LEASH and game.time - h.last_fight.get(camp["id"], -100.0) < 4.0:
+		if game.can_harm(self, h) and h.stealth_left <= 0.0 and h.pos.distance_to(home) < Balance.CAMP_LEASH and game.time - h.last_fight.get(camp["id"], -100.0) < 4.0:
 			return h
 	return null
 
@@ -89,9 +89,9 @@ func _release_attack(target: Unit) -> void:
 		super(target)
 		return
 	_slam = 1.0
-	game.fx.slam(pos, Balance.LEKRON_SLAM)
+	game.show_fx("slam", [pos, Balance.LEKRON_SLAM])
 	for h in game.heroes:
-		if h.can_be_hit() and h.pos.distance_to(pos) < Balance.LEKRON_SLAM + h.radius:
+		if game.can_harm(self, h) and h.pos.distance_to(pos) < Balance.LEKRON_SLAM + h.radius:
 			game.deal(self, h, damage)
 
 

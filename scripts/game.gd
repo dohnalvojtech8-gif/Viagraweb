@@ -12,6 +12,16 @@ const RED := 1
 const NEUTRAL := 2
 
 var headless := false
+var remote := false                     ## hra běží jinde, tady se jen ukazuje
+var outbox: Array = []                  ## události pro ostatní hráče online
+var hosting := false
+var watching := BLUE                    ## za který tým se díváme
+var by_id := {}
+var _next_id := 1
+var _next_spell := 1
+var barriers: Array[Barrier] = []
+var _auras := {}
+var _aura_wait := 0.0
 var running := false
 var winner := -1
 var time := 0.0
@@ -39,8 +49,13 @@ var _spawn_queue: Array = []
 var _flip := false
 
 
-func setup(is_headless: bool) -> void:
+## Postaví bojiště a hrdiny podle obsazení. Bez něj hraje všech deset míst počítač.
+func setup(is_headless: bool, who: MatchSetup = null) -> void:
 	headless = is_headless
+	if who == null:
+		who = MatchSetup.fresh()
+		who.slots[2]["hero"] = ""
+	who.fill(rng)
 	fx = Fx.new()
 	fx.game = self
 	add_child(fx)
@@ -50,25 +65,37 @@ func setup(is_headless: bool) -> void:
 		plans.append(TeamPlan.new(self, team))
 	_map_structures()
 	jungle = Jungle.new(self)
-	for team: int in [BLUE, RED]:
-		for i in Hero.ROLES.size():
-			var h := DarkHorn.new()
-			h.setup(self, team, Arena.spawn_point(team) + Vector2.from_angle(TAU * i / 5.0) * 170.0)
-			h.role = Hero.ROLES[i]
-			h.configure()
-			heroes.append(h)
-			add_unit(h)
+	for i in who.slots.size():
+		var place := who.slots[i]
+		if place["who"] == MatchSetup.Who.EMPTY:
+			continue
+		var team := MatchSetup.team_of(i)
+		var h := Hero.new()
+		h.setup(self, team, Arena.spawn_point(team) + Vector2.from_angle(TAU * (i % 5) / 5.0) * 170.0)
+		h.role = MatchSetup.role_of(i)
+		h.player_name = place["name"]
+		h.configure(place["hero"])
+		heroes.append(h)
+		add_unit(h)
 	look()
 
 
-func hero_of(team: int, role: String) -> DarkHorn:
+func player_team() -> int:
+	return player.team if player else watching
+
+
+func hero_of(team: int, role: String) -> Hero:
 	for h in heroes:
 		if h.team == team and h.role == role:
-			return h as DarkHorn
+			return h
 	return null
 
 
 func add_unit(u: Unit) -> void:
+	if u.id == 0:
+		u.id = _next_id
+		_next_id += 1
+	by_id[u.id] = u
 	if not headless:
 		dress(u)
 		if player:
@@ -79,8 +106,8 @@ func add_unit(u: Unit) -> void:
 
 
 func dress(u: Unit) -> void:
-	if u is DarkHorn:
-		Models.dress_hero(u as DarkHorn)
+	if u is Hero:
+		HeroModels.dress(u as Hero)
 	elif u is Minion:
 		Models.dress_minion(u as Minion)
 	elif u is Monster:
@@ -135,11 +162,16 @@ func _process(_delta: float) -> void:
 	for s in spells:
 		s.render()
 		if s.node:
-			s.node.visible = fx.shown(s.place())
+			# Pasti a mince vidí jen tým, kterému patří.
+			s.node.visible = fx.shown(s.place()) and s.node.get_meta("owner_only", player_team()) == player_team()
 
 
 func tick(delta: float) -> void:
 	time += delta
+	if remote:
+		_tick_spells(delta)
+		return
+	_tick_auras(delta)
 	for u in units:
 		u.prev_pos = u.pos
 	for p in plans:
@@ -157,17 +189,30 @@ func tick(delta: float) -> void:
 	for u: Unit in order:
 		if u.alive or u.kind == Unit.Kind.HERO:
 			u.tick(delta)
-	var active := spells.duplicate()
-	for s: Spell in active:
-		s.tick(delta)
-		if s.done:
-			s.cleanup()
-			spells.erase(s)
+	_tick_spells(delta)
 	_separate(delta)
 	_look -= 1
 	if _look <= 0:
 		_look = 6
 		look()
+
+
+func _tick_spells(delta: float) -> void:
+	for s: Spell in spells.duplicate():
+		if not s.done:
+			s.tick(delta)
+		if s.done:
+			end_spell(s)
+
+
+func end_spell(s: Spell) -> void:
+	s.done = true
+	s.cleanup()
+	spells.erase(s)
+	if s is Barrier:
+		barriers.erase(s)
+	if hosting:
+		outbox.append(["end", s.id])
 
 
 # --- Výhled ---
@@ -186,7 +231,7 @@ func look() -> void:
 
 func _look_at(u: Unit) -> void:
 	for team in 2:
-		u.seen[team] = u.team == team or u.is_structure() or can_see_place(team, u.pos)
+		u.seen[team] = u.team == team or u.is_structure() or (u.stealth_left <= 0.0 and can_see_place(team, u.pos))
 
 
 func can_see_place(team: int, p: Vector2) -> bool:
@@ -243,7 +288,7 @@ func _spawn_minion(team: int, lane: String, type: String, offset: float) -> void
 func light_forge(team: int) -> void:
 	forge_left[team] = Balance.FORGE_TIME
 	_empower_minions(team, true)
-	announcement.emit("%s tým získal Lekronovu výheň" % ["Modrý", "Rudý"][team], Color(1.0, 0.6, 0.25))
+	announce("%s tým získal Lekronovu výheň" % ["Modrý", "Rudý"][team], Color(1.0, 0.6, 0.25))
 
 
 func _tick_forge(delta: float) -> void:
@@ -275,6 +320,92 @@ func boosted(source: Unit, victim: Unit, amount: float, tag: String) -> float:
 	return out
 
 
+# --- Předměty a účinky na tým ---
+
+func _tick_auras(delta: float) -> void:
+	_aura_wait -= delta
+	if _aura_wait > 0.0:
+		return
+	_aura_wait = 0.25
+	_auras.clear()
+	for h in heroes:
+		if not h.alive:
+			continue
+		for id: String in h.items:
+			var aura: String = Items.ALL[id].get("aura", "")
+			if aura != "":
+				for a in heroes:
+					if a.team == h.team and a.pos.distance_to(h.pos) <= Items.AURA_RADIUS:
+						_auras[[a, aura]] = true
+			if id == "kotva":
+				for a in heroes:
+					if a.team != h.team and a.pos.distance_to(h.pos) <= Items.DRAG_RADIUS + a.radius:
+						_auras[[a, "drag"]] = true
+
+
+func has_aura(h: Hero, aura: String) -> bool:
+	return _auras.has([h, aura])
+
+
+func drag_on(h: Hero) -> float:
+	return Items.ALL["kotva"]["drag"] if _auras.has([h, "drag"]) else 0.0
+
+
+## Může zdroj cíl zranit? Při Utopení jen ti dva navzájem.
+func can_harm(source: Unit, victim: Unit) -> bool:
+	if not victim.can_be_hit():
+		return false
+	if victim.duel != null and source != null and source != victim.duel:
+		return false
+	return source == null or source.duel == null or source.duel == victim
+
+
+func friends_near(u: Unit, r: float) -> int:
+	var n := 0
+	for other in units:
+		if other != u and other.team == u.team and other.alive and not other.is_structure() and other.pos.distance_to(u.pos) <= r:
+			n += 1
+	return n
+
+
+## Štít prázdnoty zruší jednu celou schopnost, i když zasahuje víckrát.
+func warded(source: Hero, victim: Unit, slot: String) -> bool:
+	var h := victim as Hero
+	if h == null or not Items.sum(h.items, "ward"):
+		return false
+	if h.ward_block.get("source") == source and h.ward_block.get("slot") == slot and time < h.ward_block["until"]:
+		return true
+	if h.ward_cd > 0.0:
+		return false
+	h.ward_cd = Items.sum(h.items, "ward")
+	h.ward_block = {"source": source, "slot": slot, "until": time + 1.0}
+	show_fx("ring", [h.pos, 140.0, Color(0.6, 0.6, 1.0)])
+	return true
+
+
+## Zastaví střelu týmu světelná zeď soupeře?
+func screened(a: Vector2, b: Vector2, team: int) -> bool:
+	for w in barriers:
+		if not w.solid and w.caster.team != team and w.cut(a, b):
+			return true
+	return false
+
+
+## Efekt, který mají vidět i ostatní hráči online.
+func show_fx(effect: String, args: Array) -> void:
+	if hosting:
+		outbox.append(["fx", effect, args])
+	if not headless:
+		fx.callv(effect, args)
+
+
+func announce(text: String, color: Color, team := -1) -> void:
+	if hosting:
+		outbox.append(["say", text, color, team])
+	if team < 0 or team == player_team():
+		announcement.emit(text, color)
+
+
 # --- Pohyb ---
 
 func _tile(p: Vector2) -> Vector2i:
@@ -302,6 +433,9 @@ func standing_near(p: Vector2) -> Array:
 ## Posune bod mimo stavby a zpět na místo, kde se dá chodit.
 func resolve_position(p: Vector2, r: float) -> Vector2:
 	var out := Nav.clamp_walk(p)
+	for w in barriers:
+		if w.solid:
+			out = w.push_out(out, r)
 	for s: Structure in standing_near(out):
 		if not s.alive:
 			continue
@@ -369,7 +503,14 @@ func _separate(delta: float) -> void:
 
 func add_spell(s: Spell) -> void:
 	s.game = self
+	if s.id == 0:
+		s.id = _next_spell
+		_next_spell += 1
 	spells.append(s)
+	if s is Barrier:
+		barriers.append(s)
+	if hosting:
+		outbox.append(["spell", s.id, s.caster.id, s.look, s.motion()])
 	if not headless:
 		s.start()
 
@@ -378,37 +519,125 @@ func fire_homing(from: Unit, target: Unit, amount: float) -> void:
 	add_spell(HomingShot.new(from, target, amount))
 
 
-func deal(source: Unit, victim: Unit, amount: float, tag := "") -> void:
-	if not victim.can_be_hit():
+## Základní útok včetně účinků, které spouští.
+func strike(source: Unit, victim: Unit, amount: float) -> void:
+	show_fx("spark", [victim, source])
+	var hero := source as Hero
+	if hero == null:
+		deal(source, victim, amount)
 		return
+	var bite := Items.sum(hero.items, "bite")
+	if bite > 0.0 and victim is Hero:
+		amount += victim.hp * bite
+	deal(hero, victim, amount)
+	if victim.alive:
+		hero.kit.on_hit(victim, amount)
+
+
+## Zranění. tag: "" základní útok, Q W E R P schopnost, "thorn" vrácené poškození.
+func deal(source: Unit, victim: Unit, amount: float, tag := "") -> void:
+	if not can_harm(source, victim):
+		return
+	var hero := source as Hero
+	var target := victim as Hero
+	var ability := tag != "" and tag != "thorn"
 	amount = boosted(source, victim, amount, tag)
+	var crit := false
+	if hero and tag != "thorn":
+		var k := 1.0 + hero.phase_bonus() + hero.boost("power") + hero.kit.power(tag)
+		if ability:
+			k += Items.sum(hero.items, "ability")
+		if has_aura(hero, "power"):
+			k += Items.AURA_POWER
+		amount *= k
+		if tag == "" and not victim.is_structure():
+			crit = rng.randf() < Items.sum(hero.items, "crit")
+			if crit:
+				amount *= Items.CRIT_POWER + Items.sum(hero.items, "crit_power")
+				if target:
+					amount *= 1.0 - minf(0.5, Items.sum(target.items, "crit_less"))
+	if target:
+		if ability:
+			target.ability_taken += amount
+		else:
+			target.attack_taken += amount
+		amount = _defend(hero, target, amount, ability, tag)
+	for s in victim.shields:
+		var eaten := minf(s["amount"], amount)
+		s["amount"] -= eaten
+		amount -= eaten
+	if victim.deathless_left > 0.0:
+		amount = minf(amount, maxf(0.0, victim.hp - 1.0))
 	victim.hp -= amount
 	if not headless:
 		victim.flinch(source, amount / victim.max_hp)
 		_shake_for(source, victim, amount, tag)
-	var hero := source as Hero
+	if target:
+		target.hurt_time = time
+		target.recall_left = 0.0
 	if hero:
 		victim.last_hero = hero
 		victim.last_hero_time = time
-		if victim.kind == Unit.Kind.HERO:
-			(victim as Hero).hurt_by[hero] = time
+		if target:
+			target.hurt_by[hero] = time
+			target.fight_time = time
+			hero.fight_time = time
 			_call_for_help(hero, victim)
 		elif victim is Monster:
 			hero.last_fight[(victim as Monster).camp["id"]] = time
 			(victim as Monster).provoke(hero)
 		if tag == "" and hero.red_left > 0.0:
 			victim.apply_slow(Balance.RED_SLOW, Balance.RED_SLOW_TIME)
-	if not headless and player != null and (source == player or (victim == player and not source is Minion)):
-		var color := Color(1, 1, 1)
-		match tag:
-			"Q": color = Color(1.0, 0.42, 0.42)
-			"W": color = Color(0.5, 0.78, 1.0)
-			"R", "mark": color = Color(0.86, 0.6, 1.0)
-		if victim == player:
-			color = Color(1.0, 0.25, 0.2)
-		floating_text.emit(str(roundi(amount)), victim.visual_position() + Vector3(0, victim.height, 0), color, tag != "")
+		if hero.alive and tag != "thorn" and not victim.is_structure():
+			hero.hp = minf(hero.max_hp, hero.hp + amount * Items.sum(hero.items, "spellsteal" if ability else "lifesteal"))
+		hero.kit.on_dealt(victim, amount)
+	_show_number(source, victim, amount, tag, crit)
 	if victim.hp <= 0.0:
 		_kill(source, victim)
+	if target and hero and tag == "" and hero.alive:
+		var back := Items.sum(target.items, "reflect")
+		if back > 0.0:
+			deal(target, hero, amount * back, "thorn")
+
+
+## Obrana hrdiny: armor proti útokům, magic resist proti schopnostem, pak jeho vlastní schopnosti.
+func _defend(source: Hero, h: Hero, amount: float, ability: bool, tag: String) -> float:
+	if tag != "thorn":
+		var guard := h.resist() if ability else h.armor()
+		if source:
+			if ability:
+				guard = guard * (1.0 - Items.sum(source.items, "resist_part")) - Items.sum(source.items, "resist_flat")
+			else:
+				guard *= 1.0 - Items.sum(source.items, "armor_pierce")
+		amount *= 100.0 / (100.0 + maxf(0.0, guard))
+	for a in heroes:
+		if a.team == h.team and a.hero_id == "dexa" and a.kit.covers(h):
+			amount *= 1.0 - a.data["P"]["less"]
+	amount *= 1.0 - minf(0.8, h.boost("guard"))
+	return h.kit.taken(amount, source)
+
+
+func _show_number(source: Unit, victim: Unit, amount: float, tag: String, crit: bool) -> void:
+	if amount < 0.5:
+		return
+	if hosting and (source is Hero or victim is Hero) and not source is Minion:
+		outbox.append(["hit", source.id if source else 0, victim.id, roundi(amount), tag, crit])
+	if headless or player == null or not (source == player or (victim == player and not source is Minion)):
+		return
+	show_number(source, victim, amount, tag, crit)
+
+
+func show_number(source: Unit, victim: Unit, amount: float, tag: String, crit: bool) -> void:
+	var color := Color(1, 1, 1)
+	if tag in Hero.SLOTS and source is Hero:
+		color = (source as Hero).kit.color(tag).lightened(0.25)
+	elif tag == "P":
+		color = Color(0.86, 0.6, 1.0)
+	elif crit:
+		color = Color(1.0, 0.75, 0.2)
+	if victim == player:
+		color = Color(1.0, 0.25, 0.2)
+	floating_text.emit(str(roundi(amount)) + ("!" if crit else ""), victim.visual_position() + Vector3(0, victim.height, 0), color, tag != "" or crit)
 
 
 func _shake_for(source: Unit, victim: Unit, amount: float, tag: String) -> void:
@@ -417,8 +646,8 @@ func _shake_for(source: Unit, victim: Unit, amount: float, tag: String) -> void:
 	if victim == player:
 		if not source is Minion:
 			impact.emit(clampf(amount / player.max_hp * 1.1, 0.04, 0.3))
-	elif tag in ["Q", "mark", "R"]:
-		impact.emit({"Q": 0.09, "mark": 0.13, "R": 0.16}[tag])
+	elif tag in ["Q", "P", "R"] and amount > 25.0:
+		impact.emit({"Q": 0.09, "P": 0.11, "R": 0.16}[tag])
 
 
 func _call_for_help(attacker: Hero, victim: Unit) -> void:
@@ -427,7 +656,7 @@ func _call_for_help(attacker: Hero, victim: Unit) -> void:
 			continue
 		if u is Minion and u.pos.distance_to(attacker.pos) < 500.0:
 			(u as Minion).provoke(attacker)
-		elif u is Structure and u.kind == Unit.Kind.TOWER and u.in_attack_range(attacker):
+		elif u is Structure and u.kind == Unit.Kind.TOWER and u.in_attack_range(attacker) and u.in_attack_range(victim):
 			(u as Structure).focus = attacker
 
 
@@ -436,6 +665,12 @@ func _kill(source: Unit, victim: Unit) -> void:
 	victim.alive = false
 	victim.on_death(source)
 	var hero := source as Hero
+	if hero:
+		hero.kit.on_kill(victim)
+	if victim.kind != Unit.Kind.HERO:
+		by_id.erase(victim.id)
+		if hosting:
+			outbox.append(["dead", victim.id])
 	match victim.kind:
 		Unit.Kind.MINION:
 			_reward_minion(hero, victim as Minion)
@@ -445,7 +680,7 @@ func _kill(source: Unit, victim: Unit) -> void:
 			var m := victim as Monster
 			units.erase(victim)
 			if hero:
-				_give_gold(hero, m.gold, m)
+				give_gold(hero, m.gold, m)
 				_share_xp(hero.team, m.pos, m.xp)
 			jungle.on_kill(m, hero)
 			_dispose(victim)
@@ -454,15 +689,15 @@ func _kill(source: Unit, victim: Unit) -> void:
 			_map_structures()
 			for h in heroes:
 				if h.team != victim.team:
-					_give_gold(h, Balance.TOWER_GOLD, victim)
+					give_gold(h, Balance.TOWER_GOLD, victim)
 					h.gain_xp(Balance.TOWER_XP)
 			units.erase(victim)
 			fx.collapse(victim)
 			if player and victim.pos.distance_to(player.pos) < 2500.0:
 				impact.emit(0.45)
-			var whose := "naše" if player and victim.team == player.team else "soupeřova"
 			var where: String = {"top": "na horní linii", "mid": "na střední linii", "bot": "na dolní linii", "base": "u jádra"}[(victim as Structure).lane]
-			announcement.emit("Padla %s věž %s" % [whose, where], team_color(1 - victim.team))
+			for team in 2:
+				announce("Padla %s věž %s" % ["naše" if team == victim.team else "soupeřova", where], team_color(1 - victim.team), team)
 		Unit.Kind.CORE:
 			units.erase(victim)
 			fx.collapse(victim)
@@ -478,11 +713,37 @@ func team_color(team: int) -> Color:
 
 
 func _reward_minion(killer: Hero, m: Minion) -> void:
+	_drop_coin(killer, m)
 	# Zlato jen za last hit.
 	if killer:
 		killer.minion_kills += 1
-		_give_gold(killer, m.gold, m)
+		give_gold(killer, m.gold, m)
 	_share_xp(1 - m.team, m.pos, m.xp)
+
+
+## Mince pro supporta: z každého druhého miniona poblíž, kterého nedobil on sám.
+func collector(team: int) -> Hero:
+	var best: Hero = null
+	for h in heroes:
+		if h.team == team and Items.sum(h.items, "coins") > 0.0 and (best == null or h.role == "Support"):
+			best = h
+	return best
+
+
+func _drop_coin(killer: Hero, m: Minion) -> void:
+	var c := collector(1 - m.team)
+	if c == null or c == killer or not c.alive or c.pos.distance_to(m.pos) > Balance.COIN_RADIUS:
+		return
+	c.coin_count += 1
+	if c.coin_count % Balance.COIN_EVERY != 0:
+		return
+	var coin := Trap.new(c, m.pos, 60.0, Balance.COIN_TIME, {"kind": "coin", "team": c.team}, func(u: Unit) -> bool:
+		if u != c:
+			return false
+		give_gold(c, Balance.COIN_GOLD, c)
+		return true)
+	coin.arm = 0.25
+	add_spell(coin)
 
 
 ## Zkušenosti si rozdělí hrdinové poblíž.
@@ -498,20 +759,37 @@ func _share_xp(team: int, at: Vector2, xp: float) -> void:
 func _reward_hero_kill(killer: Hero, victim: Hero) -> void:
 	if killer == null and time - victim.last_hero_time <= Balance.KILL_CREDIT_TIME:
 		killer = victim.last_hero
-	if player == null or sees(player.team, victim):
-		fx.hero_death(victim)
+	show_fx("hero_death", [victim])
+	var bounty := _bounty(victim)
 	if killer:
 		killer.kills += 1
+		killer.spree += 1
 		killer.gain_xp(Balance.HERO_KILL_XP + Balance.HERO_KILL_XP_PER_LEVEL * victim.level)
-	for h: Hero in victim.hurt_by:
-		if h != killer and h.team != victim.team and time - victim.hurt_by[h] <= Balance.KILL_CREDIT_TIME:
-			h.assists += 1
+	_reward_assists(killer, victim)
 	victim.hurt_by.clear()
-	if player:
-		var text := "Padl jsi" if victim == player else ("Spojenec padl" if victim.team == player.team else "Soupeř padl")
-		announcement.emit(text, team_color(1 - victim.team))
+	for team in 2:
+		announce("Spojenec padl" if victim.team == team else "Soupeř padl", team_color(1 - victim.team), team)
 	if killer:
-		_give_gold(killer, Balance.HERO_KILL_GOLD + _kill_bonus(killer), victim)
+		give_gold(killer, Balance.HERO_KILL_GOLD + bounty + _kill_bonus(killer), victim)
+
+
+func _bounty(victim: Hero) -> float:
+	return minf(Balance.SPREE_MOST, maxf(0.0, victim.last_spree - Balance.SPREE_FROM + 1) * Balance.SPREE_GOLD)
+
+
+## Asistenci má, kdo v posledních 10 s soupeře zranil, nebo pomohl tomu, kdo ho zabil.
+func _reward_assists(killer: Hero, victim: Hero) -> void:
+	var helpers: Array[Hero] = []
+	for h in heroes:
+		if h == killer or h.team == victim.team:
+			continue
+		var hurt: float = victim.hurt_by.get(h, -INF)
+		var helped: float = killer.helped_by.get(h, -INF) if killer else -INF
+		if time - maxf(hurt, helped) <= Balance.KILL_CREDIT_TIME:
+			helpers.append(h)
+	for h in helpers:
+		h.assists += 1
+		give_gold(h, Balance.ASSIST_GOLD / helpers.size(), victim)
 
 
 ## Bonus za first blood a za sérii zabití rychle po sobě.
@@ -520,31 +798,36 @@ func _kill_bonus(killer: Hero) -> float:
 	if not first_blood_taken:
 		first_blood_taken = true
 		bonus += Balance.FIRST_BLOOD_GOLD
-		announcement.emit("First blood", team_color(killer.team))
+		announce("First blood", team_color(killer.team))
 	var limit := Balance.PENTA_TIME if killer.streak == 4 else Balance.STREAK_TIME
 	killer.streak = killer.streak + 1 if time - killer.last_kill_time <= limit else 1
 	killer.last_kill_time = time
 	if killer.streak > 1:
 		bonus += Balance.STREAK_GOLD[killer.streak - 1]
-		announcement.emit(["Double kill", "Triple kill", "Quadra kill", "Penta kill"][killer.streak - 2], team_color(killer.team))
+		announce(["Double kill", "Triple kill", "Quadra kill", "Penta kill"][killer.streak - 2], team_color(killer.team))
 	if killer.streak == 5:
 		killer.streak = 0
 	return bonus
 
 
-func _give_gold(h: Hero, amount: float, from: Unit) -> void:
+func give_gold(h: Hero, amount: float, from: Unit) -> void:
 	h.gold += amount
+	if hosting:
+		outbox.append(["gold", h.id, from.id, roundi(amount)])
 	if h == player and not headless:
-		floating_text.emit("+%d zlata" % roundi(amount), from.visual_position() + Vector3(0, from.height * 0.6, 0), Color(1.0, 0.82, 0.3), true)
+		show_gold(amount, from)
+
+
+func show_gold(amount: float, from: Unit) -> void:
+	floating_text.emit("+%d zlata" % roundi(amount), from.visual_position() + Vector3(0, from.height * 0.6, 0), Color(1.0, 0.82, 0.3), true)
 
 
 func on_level_up(h: Hero) -> void:
-	if player == null or sees(player.team, h):
-		fx.level_up(h)
+	show_fx("level_up", [h])
 
 
 func on_respawn(h: Hero) -> void:
-	on_level_up(h)
+	show_fx("arrive", [h.pos])
 
 
 func _dispose(u: Unit) -> void:

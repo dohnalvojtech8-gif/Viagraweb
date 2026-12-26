@@ -5,24 +5,16 @@ extends Control
 const GOLD := Color(0.85, 0.68, 0.36)
 const PANEL := Color(0.035, 0.03, 0.07, 0.88)
 const SLOT := 84.0
+const ITEM := 50.0
 const SPECIAL := ["First blood", "Double kill", "Triple kill", "Quadra kill", "Penta kill"]
-const TIPS := {
-	"P": ["Dvojí proud", "Modrá schopnost soupeře označí. Rudý výboj značku odpálí a přidá poškození."],
-	"Q": ["Rudý výboj", "Výboj z pravé ruky zraní prvního soupeře v cestě a odpálí na něm modrou značku."],
-	"W": ["Modrá tíha", "Pole těžké gravitace zraňuje, zpomaluje a označuje soupeře."],
-	"E": ["Pohlcení", "Stíny tě na chvíli skryjí a přenesou o kus dál. Přitom tě nejde zasáhnout."],
-	"R": ["Zatmění", "Temná koule stáhne soupeře ke svému středu a vybuchne."],
-}
-const COLORS := {"Q": Color(1.0, 0.25, 0.32), "W": Color(0.3, 0.62, 1.0), "E": Color(0.55, 0.35, 0.9), "R": Color(0.85, 0.5, 1.0)}
-
 var game: Game
-var hero: DarkHorn
+var hero: Hero
 var camera: CameraRig
 var fog: Texture2D
 var minimap: Minimap
 var scoreboard: Scoreboard
+var shop: Shop
 var title_font: FontFile = load("res://assets/fonts/cinzel.ttf")
-var portrait: Texture2D = load("res://assets/dark-horn-portret.jpg")
 var _font: Font
 var _bold := FontVariation.new()
 var _texts: Array[Dictionary] = []
@@ -45,6 +37,9 @@ func _ready() -> void:
 	scoreboard = Scoreboard.new()
 	add_child(scoreboard)
 	scoreboard.setup(game, hero)
+	shop = Shop.new()
+	add_child(shop)
+	shop.setup(game, hero)
 	game.floating_text.connect(_on_text)
 	game.announcement.connect(_on_news)
 
@@ -86,12 +81,33 @@ func _bottom() -> Vector2:
 func slot_rect(slot: String) -> Rect2:
 	var i := Hero.SLOTS.find(slot)
 	var b := _bottom()
-	return Rect2(b.x - 150.0 + i * (SLOT + 12.0), b.y - 140.0, SLOT, SLOT)
+	return Rect2(b.x - 210.0 + i * (SLOT + 12.0), b.y - 140.0, SLOT, SLOT)
 
 
 func _rank_rect(slot: String) -> Rect2:
 	var r := slot_rect(slot)
 	return Rect2(r.position + Vector2(22, -50), Vector2(40, 34))
+
+
+func item_rect(i: int) -> Rect2:
+	var b := _bottom()
+	return Rect2(b.x + 188.0 + (i % 3) * (ITEM + 6.0), b.y - 142.0 + (i / 3) * (ITEM + 6.0), ITEM, ITEM)
+
+
+func item_at(p: Vector2) -> int:
+	for i in Hero.ITEM_SLOTS:
+		if item_rect(i).has_point(p):
+			return i
+	return -1
+
+
+func gold_rect() -> Rect2:
+	var b := _bottom()
+	return Rect2(b.x + 188.0, b.y - 28.0, 162, 30)
+
+
+func over_gold(p: Vector2) -> bool:
+	return gold_rect().has_point(p)
 
 
 func rank_button_at(p: Vector2) -> String:
@@ -126,7 +142,7 @@ func _draw() -> void:
 	_draw_news()
 	if not hero.alive:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.0, 0.08, 0.35))
-		_label("Vrátíš se za %d s" % ceili(hero.respawn_left), Vector2(size.x * 0.5, size.y * 0.4), 44, Color(0.95, 0.9, 1.0), HORIZONTAL_ALIGNMENT_CENTER, title_font)
+		_label("Vrátíš se za %d s" % ceili(hero.respawn_left), Vector2(size.x * 0.5, size.y * 0.4 if not shop.visible else 26.0), 44, Color(0.95, 0.9, 1.0), HORIZONTAL_ALIGNMENT_CENTER, title_font)
 
 
 # --- Ukazatele nad jednotkami ---
@@ -157,7 +173,11 @@ func _draw_bars() -> void:
 				draw_rect(box, Color(0.04, 0.03, 0.08, 0.95))
 				draw_rect(box, GOLD, false, 1.5)
 				_label(str(h.level), box.get_center() + Vector2(0, 6), 16, Color.WHITE)
-				_label(h.role if h != hero else "Ty", p + Vector2(0, -7), 14, Color(1, 1, 1, 0.8))
+				var state := _state_of(h)
+				if state != "":
+					_label(state, p + Vector2(0, -8), 17, Color(1.0, 0.85, 0.4))
+				else:
+					_label("Ty" if h == hero else (h.player_name if h.player_name != "" else h.hero_name), p + Vector2(0, -7), 14, Color(1, 1, 1, 0.8))
 				var dot := 0
 				for b: Array in [[h.blue_left, Color(0.35, 0.65, 1.0)], [h.red_left, Color(1.0, 0.35, 0.3)]]:
 					if b[0] > 0.0:
@@ -185,6 +205,29 @@ func _draw_bars() -> void:
 			draw_colored_polygon(PackedVector2Array([m + Vector2(0, -s), m + Vector2(s * 0.7, 0), m + Vector2(0, s), m + Vector2(-s * 0.7, 0)]), Color(0.45, 0.8, 1.0))
 
 
+## Co hrdinu právě drží, jedním slovem nad ukazatelem životů.
+func _state_of(h: Hero) -> String:
+	if h.mummy_left > 0.0:
+		return "Mumie"
+	if h.air_left > 0.0:
+		return "Ve vzduchu"
+	if h.stun_left > 0.0:
+		return "Omráčení"
+	if h.fear_left > 0.0:
+		return "Panika"
+	if h.root_left > 0.0:
+		return "Přikován"
+	if h.duel != null:
+		return "V hlubině"
+	if h.deathless_left > 0.0:
+		return "Nesmrtelnost"
+	if h.stealth_left > 0.0:
+		return "Neviditelnost"
+	if h.recall_left > 0.0:
+		return "Návrat"
+	return ""
+
+
 func _bar(p: Vector2, w: float, h: float, u: Unit, color: Color, shown: float, notch := 0.0) -> void:
 	var r := Rect2(p.x - w * 0.5, p.y, w, h)
 	draw_rect(r.grow(2.0), Color(0.02, 0.02, 0.04, 0.9))
@@ -192,6 +235,10 @@ func _bar(p: Vector2, w: float, h: float, u: Unit, color: Color, shown: float, n
 	var fill := Rect2(r.position, Vector2(w * clampf(u.hp / u.max_hp, 0, 1), h))
 	draw_rect(fill, color)
 	draw_rect(Rect2(fill.position, Vector2(fill.size.x, h * 0.4)), Color(1, 1, 1, 0.16))
+	var guard := u.shield()
+	if guard > 0.0:
+		var sw := minf(w, w * guard / u.max_hp)
+		draw_rect(Rect2(minf(fill.end.x, r.end.x - sw), r.position.y, sw, h), Color(0.88, 0.93, 1.0, 0.85))
 	if notch > 0.0:
 		var v := notch
 		while v < u.max_hp:
@@ -223,6 +270,8 @@ func _draw_top() -> void:
 	_label("%d FPS" % Engine.get_frames_per_second(), Vector2(size.x - 14, 24), 15, Color(1, 1, 1, 0.55), HORIZONTAL_ALIGNMENT_RIGHT)
 	var cam := "Kamera zamčená (Z)" if camera.locked else "Kamera volná (Z zamkne, mezerník vrátí)"
 	_label(cam, Vector2(size.x - 14, 46), 15, Color(1, 1, 1, 0.55), HORIZONTAL_ALIGNMENT_RIGHT)
+	if hero.at_spawn() and hero.alive and game.time < 90.0 and hero.items.is_empty():
+		_label("Klávesou P otevřeš obchod, máš %d zlata" % int(hero.gold), Vector2(c, 128), 24, Color(1.0, 0.85, 0.45))
 	if game.time < Balance.FIRST_WAVE:
 		_label("Miniony vyrazí za %d s" % ceili(Balance.FIRST_WAVE - game.time), Vector2(c, 92), 22, Color(0.9, 0.88, 1.0))
 
@@ -284,19 +333,14 @@ func _draw_goals(c: float) -> void:
 
 func _draw_panel() -> void:
 	var b := _bottom()
-	var frame := Rect2(b.x - 310, b.y - 156, 660, 162)
+	var frame := Rect2(b.x - 370, b.y - 156, 736, 162)
 	draw_rect(frame, PANEL)
 	draw_rect(frame, Color(GOLD, 0.8), false, 2.0)
+	_draw_stats(b)
 	# Portrét, úroveň a zkušenosti
-	var pc := Vector2(b.x - 236, b.y - 82)
+	var pc := Vector2(b.x - 294, b.y - 82)
 	draw_circle(pc, 60, Color(0.1, 0.08, 0.16))
-	var pts := PackedVector2Array()
-	var uvs := PackedVector2Array()
-	for i in 40:
-		var o := Vector2.from_angle(TAU * i / 40.0)
-		pts.append(pc + o * 54)
-		uvs.append(Vector2(0.5, 0.5) + o * 0.5)
-	draw_colored_polygon(pts, Color.WHITE, uvs, portrait)
+	Art.round_face(self, hero.hero_id, pc, 54.0)
 	draw_arc(pc, 59, 0, TAU, 48, Color(0.2, 0.16, 0.3), 6.0, true)
 	var need := Balance.xp_to_next(hero.level)
 	var part := 1.0 if hero.level >= Balance.MAX_LEVEL else hero.xp / need
@@ -308,22 +352,21 @@ func _draw_panel() -> void:
 
 	for s: String in Hero.SLOTS:
 		_draw_slot(s)
-	# Životy
-	var bar := Rect2(b.x - 150, b.y - 42, 372, 28)
+	# Životy a štít
+	var bar := Rect2(b.x - 210, b.y - 42, 372, 28)
 	draw_rect(bar, Color(0.05, 0.08, 0.06))
-	draw_rect(Rect2(bar.position, Vector2(bar.size.x * hero.hp / hero.max_hp, bar.size.y)), Color(0.18, 0.62, 0.3))
-	draw_rect(Rect2(bar.position, Vector2(bar.size.x * hero.hp / hero.max_hp, 11)), Color(1, 1, 1, 0.14))
+	var full := bar.size.x * hero.hp / hero.max_hp
+	draw_rect(Rect2(bar.position, Vector2(full, bar.size.y)), Color(0.18, 0.62, 0.3))
+	draw_rect(Rect2(bar.position, Vector2(full, 11)), Color(1, 1, 1, 0.14))
+	var guard := hero.shield()
+	if guard > 0.0:
+		var sw := minf(bar.size.x, bar.size.x * guard / hero.max_hp)
+		draw_rect(Rect2(minf(bar.position.x + full, bar.end.x - sw), bar.position.y, sw, bar.size.y), Color(0.85, 0.91, 1.0, 0.8))
 	draw_rect(bar, Color(0, 0, 0, 0.8), false, 2.0)
-	_label("%d / %d" % [ceili(hero.hp), roundi(hero.max_hp)], bar.get_center() + Vector2(0, 7), 19, Color.WHITE)
-	# Zlato, zabité miniony, útok
-	var x := b.x + 246
-	_label("Zlato", Vector2(x, b.y - 122), 15, Color(0.75, 0.72, 0.8), HORIZONTAL_ALIGNMENT_LEFT)
-	_label(str(roundi(hero.gold)), Vector2(x, b.y - 99), 24, Color(1.0, 0.82, 0.35), HORIZONTAL_ALIGNMENT_LEFT)
-	_label("Miniony", Vector2(x, b.y - 74), 15, Color(0.75, 0.72, 0.8), HORIZONTAL_ALIGNMENT_LEFT)
-	_label(str(hero.minion_kills), Vector2(x, b.y - 51), 24, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
-	_label("Útok %d" % roundi(hero.damage), Vector2(x, b.y - 20), 17, Color(0.9, 0.85, 0.8), HORIZONTAL_ALIGNMENT_LEFT)
+	_label("%d / %d%s" % [ceili(hero.hp), roundi(hero.max_hp), "  +%d" % roundi(guard) if guard > 0.0 else ""], bar.get_center() + Vector2(0, 7), 19, Color.WHITE)
+	_draw_items()
 
-	var bx := b.x - 296.0
+	var bx := b.x - 360.0
 	for buff: Array in [["Obnova", hero.blue_left, Color(0.35, 0.62, 1.0)], ["Zpomalení", hero.red_left, Color(1.0, 0.35, 0.3)]]:
 		if buff[1] > 0.0:
 			var chip := Rect2(bx, b.y - 192, 128, 30)
@@ -332,22 +375,79 @@ func _draw_panel() -> void:
 			draw_rect(chip, buff[2], false, 1.5)
 			_label("%s %d" % [buff[0], ceili(buff[1])], chip.get_center() + Vector2(0, 6), 16, Color.WHITE)
 			bx += 138.0
-
+	if hero.recall_left > 0.0:
+		var r := Rect2(b.x - 170, b.y - 268, 340, 18)
+		draw_rect(r.grow(3.0), Color(0.02, 0.01, 0.05, 0.9))
+		draw_rect(Rect2(r.position, Vector2(r.size.x * (1.0 - hero.recall_left / Balance.RECALL_TIME), r.size.y)), Color(0.4, 0.7, 1.0))
+		draw_rect(r, GOLD, false, 1.5)
+		_label("Návrat na základnu za %d s" % ceili(hero.recall_left), Vector2(b.x, b.y - 280), 20, Color(0.85, 0.92, 1.0))
+	if shop.visible:
+		return
 	var mouse := get_viewport().get_mouse_position()
 	for s: String in Hero.SLOTS:
 		if slot_rect(s).has_point(mouse):
 			_draw_tip(s)
 	if mouse.distance_to(pc) < 60.0:
 		_draw_tip("P")
+	var at := item_at(mouse)
+	if at >= 0 and at < hero.items.size():
+		_draw_item_tip(hero.items[at])
+
+
+## Hodnoty hrdiny i s předměty.
+func _draw_stats(b: Vector2) -> void:
+	var r := Rect2(b.x - 540, b.y - 128, 164, 134)
+	draw_rect(r, Color(PANEL, 0.75))
+	draw_rect(r, Color(GOLD, 0.4), false, 1.0)
+	var rows := [
+		["Útok", "%d" % roundi(hero.damage + hero.kit.damage_bonus())],
+		["Schopnosti", "+%d %%" % roundi(Items.sum(hero.items, "ability") * 100.0)],
+		["Armor", "%d" % roundi(hero.armor())],
+		["Magic resist", "%d" % roundi(hero.resist())],
+		["Rychlost", "%d" % roundi(hero.speed())],
+		["Miniony", "%d" % hero.minion_kills],
+	]
+	for i in rows.size():
+		_label(rows[i][0], r.position + Vector2(10, 22 + i * 20.5), 15, Color(0.72, 0.7, 0.8), HORIZONTAL_ALIGNMENT_LEFT)
+		_label(rows[i][1], Vector2(r.end.x - 10, r.position.y + 22 + i * 20.5), 16, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
+
+
+func _draw_items() -> void:
+	for i in Hero.ITEM_SLOTS:
+		var r := item_rect(i)
+		draw_rect(r, Color(0.07, 0.06, 0.12))
+		if i < hero.items.size():
+			var id := hero.items[i]
+			Art.item_box(self, id, r)
+			if id == "lektvar":
+				if hero.potion_left > 0.0:
+					draw_rect(Rect2(r.position, Vector2(r.size.x, r.size.y * hero.potion_left / Items.POTION_TIME)), Color(0.0, 0.0, 0.02, 0.6))
+				_label("×%d" % hero.potions, r.end - Vector2(4, 5), 16, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
+			elif id == "stit" and hero.ward_cd > 0.0:
+				draw_rect(r, Color(0.0, 0.0, 0.02, 0.65))
+				_label(str(ceili(hero.ward_cd)), r.get_center() + Vector2(0, 8), 22, Color.WHITE)
+		else:
+			draw_rect(r, Color(1, 1, 1, 0.12), false, 1.0)
+		_label(str(i + 1), r.position + Vector2(4, 14), 12, Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_LEFT)
+	var g := gold_rect()
+	var hot := g.has_point(get_viewport().get_mouse_position())
+	draw_rect(g, Color(0.3, 0.22, 0.08) if hot or shop.visible else Color(0.13, 0.1, 0.07))
+	draw_rect(g, GOLD if hero.can_shop() else Color(GOLD, 0.45), false, 1.5)
+	_label("%d" % int(hero.gold), Vector2(g.position.x + 12, g.end.y - 8), 21, Color(1.0, 0.82, 0.35), HORIZONTAL_ALIGNMENT_LEFT)
+	_label("Obchod P", Vector2(g.end.x - 9, g.end.y - 9), 15, Color(0.95, 0.9, 0.8), HORIZONTAL_ALIGNMENT_RIGHT)
 
 
 func _draw_slot(s: String) -> void:
 	var r := slot_rect(s)
 	var learned: bool = hero.ranks[s] > 0
 	var ready: bool = learned and hero.cooldowns[s] <= 0.0
-	var color: Color = COLORS[s]
+	var color: Color = hero.kit.color(s)
+	var again := learned and hero.kit.recast(s)
+	ready = ready or again
 	draw_rect(r, color.darkened(0.78))
-	_icon(s, r.get_center() - Vector2(0, 3), color if learned else Color(0.35, 0.33, 0.4))
+	var pic := Art.skill(hero.hero_id, s)
+	if pic:
+		draw_texture_rect(pic, r, false, Color.WHITE if learned else Color(0.3, 0.3, 0.36))
 	if learned and not ready:
 		var part: float = hero.cooldowns[s] / maxf(hero.cooldown_max[s], 0.01)
 		var pts := PackedVector2Array([r.get_center()])
@@ -365,11 +465,13 @@ func _draw_slot(s: String) -> void:
 		edge = Color(1, 0.2, 0.2)
 	draw_rect(r, edge, false, 3.0 if _refused[s] > 0.0 else 2.0)
 	_label(s, r.position + Vector2(7, 18), 16, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
-	var n: int = Balance.ABILITIES[s]["ranks"]
+	var n := HeroData.ranks(s)
 	for i in n:
 		var at := Vector2(r.get_center().x + (i - (n - 1) * 0.5) * 14.0, r.end.y - 9)
 		draw_circle(at, 4.0, Color(0, 0, 0, 0.7))
 		draw_circle(at, 3.0, GOLD if i < hero.ranks[s] else Color(0.25, 0.23, 0.3))
+	if again:
+		_label("znovu", Vector2(r.get_center().x, r.position.y + 18), 15, Color(1.0, 0.95, 0.6))
 	if hero.can_rank_up(s):
 		var plus := _rank_rect(s)
 		var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.006)
@@ -378,55 +480,55 @@ func _draw_slot(s: String) -> void:
 		_label("+", plus.get_center() + Vector2(0, 10), 30, Color(1.0, 0.9, 0.6))
 
 
-func _icon(s: String, c: Vector2, color: Color) -> void:
-	var bright := color.lightened(0.45)
-	match s:
-		"Q":
-			draw_colored_polygon(PackedVector2Array([c + Vector2(26, -26), c + Vector2(8, 10), c + Vector2(-28, 26), c + Vector2(-8, -8)]), color)
-			draw_line(c + Vector2(-20, 20), c + Vector2(24, -24), bright, 4.0, true)
-		"W":
-			for i in 3:
-				draw_arc(c + Vector2(0, 4), 10.0 + i * 9.0, i * 1.1, i * 1.1 + 4.4, 28, color if i else bright, 4.0, true)
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-9, -28), c + Vector2(9, -28), c + Vector2(0, -8)]), bright)
-		"E":
-			draw_circle(c + Vector2(-13, 4), 13, color.darkened(0.4))
-			draw_circle(c + Vector2(13, 4), 13, color)
-			draw_line(c + Vector2(-22, -20), c + Vector2(12, -20), bright, 4.0, true)
-			draw_colored_polygon(PackedVector2Array([c + Vector2(10, -29), c + Vector2(26, -20), c + Vector2(10, -11)]), bright)
-		"R":
-			draw_circle(c, 27, color)
-			draw_circle(c, 22, Color(0.02, 0.0, 0.04))
-			draw_arc(c, 25, PI * 0.6, PI * 1.4, 24, Color(1.0, 0.25, 0.35) if hero.ranks[s] > 0 else color, 5.0, true)
-			draw_arc(c, 25, -PI * 0.4, PI * 0.4, 24, Color(0.3, 0.6, 1.0) if hero.ranks[s] > 0 else color, 5.0, true)
+const NUMBERS := [
+	["damage", "Poškození %s", 1.0], ["again", "podruhé %s", 1.0], ["heal", "léčení %s", 1.0], ["shield", "štít %s", 1.0],
+	["slow", "zpomalení %s %%", 100.0], ["stun", "omráčení %s s", 1.0], ["air", "ve vzduchu %s s", 1.0], ["root", "přikování %s s", 1.0],
+	["fear", "panika %s s", 1.0], ["burn", "oheň %s za sekundu", 1.0], ["regen", "léčení %s za sekundu", 1.0], ["back", "vrátí %s %%", 100.0],
+	["less", "poškození menší o %s %%", 100.0], ["rate", "rychlost útoku +%s %%", 100.0], ["power", "útok +%s", 1.0], ["time", "trvá %s s", 1.0],
+]
 
 
+## Čísla schopnosti na současném stupni. Poškození už počítá s předměty.
 func _tip_numbers(s: String) -> String:
 	if s == "P":
-		return "Odpálení značky: %d poškození" % roundi(hero.mark_damage())
-	var rank := maxi(1, hero.ranks[s])
-	var a: Dictionary = Balance.ABILITIES[s]
-	var out := ""
-	if a.has("damage"):
-		out = "Poškození %d" % roundi(Balance.ability(s, "damage", rank))
-	if a.has("slow"):
-		out += ", zpomalení %d %%" % roundi(Balance.ability(s, "slow", rank) * 100)
-	if out != "":
-		out += ", "
-	return out + ("obnova %s s" % String.num(Balance.ability(s, "cooldown", rank), 1).replace(".", ","))
+		return hero.kit.passive_text()
+	var skill := hero.skill(s)
+	var out: Array[String] = []
+	for n: Array in NUMBERS:
+		var key: String = n[0]
+		if not skill.has(key) or (key == "power" and hero.hero_id == "ramona"):
+			continue
+		var v := hero.value(s, key) * float(n[2])
+		if key in ["damage", "again", "burn"]:
+			v *= 1.0 + Items.sum(hero.items, "ability")
+		out.append(n[1] % String.num(v, 0 if v >= 10.0 else 1).replace(".", ","))
+	out.append("obnova %s s" % String.num(hero.value(s, "cooldown"), 1).replace(".", ","))
+	var text := ", ".join(out)
+	return text.left(1).to_upper() + text.substr(1)
 
 
 func _draw_tip(s: String) -> void:
-	var tip: Array = TIPS[s]
-	var b := _bottom()
-	var w := 460.0
-	var body := _font.get_multiline_string_size(tip[1], HORIZONTAL_ALIGNMENT_LEFT, w - 36, 18)
-	var h := body.y + 92.0
-	var r := Rect2(b.x - 150, b.y - 222 - h, w, h)
+	var skill := hero.skill(s)
+	_tip_box(skill["name"], "" if s == "P" else "Klávesa " + s, skill["text"], _tip_numbers(s), _bottom().x - 210)
+
+
+func _draw_item_tip(id: String) -> void:
+	_tip_box(Items.ALL[id]["name"], Items.KINDS[Items.ALL[id]["kind"]], "\n".join(Items.describe(id)), "Vypít klávesou %d" % (hero.items.find(id) + 1) if id == "lektvar" else "", _bottom().x + 60)
+
+
+func _tip_box(title: String, small: String, text: String, foot: String, x: float) -> void:
+	var w := 470.0
+	var body := _font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, w - 36, 18).y
+	var under := _font.get_multiline_string_size(foot, HORIZONTAL_ALIGNMENT_LEFT, w - 36, 17).y if foot != "" else -12.0
+	var h := body + under + 72.0
+	var r := Rect2(x, _bottom().y - 214 - h, w, h)
 	draw_rect(r, Color(0.03, 0.025, 0.06, 0.96))
 	draw_rect(r, GOLD, false, 2.0)
-	_label(tip[0], r.position + Vector2(18, 32), 22, Color(1.0, 0.9, 0.7), HORIZONTAL_ALIGNMENT_LEFT, title_font)
-	draw_multiline_string(_font, r.position + Vector2(18, 60), tip[1], HORIZONTAL_ALIGNMENT_LEFT, w - 36, 18, -1, Color(0.88, 0.87, 0.93))
-	_label(_tip_numbers(s), r.position + Vector2(18, h - 16), 18, Color(0.7, 0.82, 1.0), HORIZONTAL_ALIGNMENT_LEFT)
+	_label(title, r.position + Vector2(18, 32), 22, Color(1.0, 0.9, 0.7), HORIZONTAL_ALIGNMENT_LEFT, title_font)
+	_label(small, Vector2(r.end.x - 16, r.position.y + 30), 15, Color(0.7, 0.68, 0.78), HORIZONTAL_ALIGNMENT_RIGHT)
+	draw_multiline_string(_font, r.position + Vector2(18, 60), text, HORIZONTAL_ALIGNMENT_LEFT, w - 36, 18, -1, Color(0.88, 0.87, 0.93))
+	if foot != "":
+		draw_multiline_string(_font, r.position + Vector2(18, 72 + body), foot, HORIZONTAL_ALIGNMENT_LEFT, w - 36, 17, -1, Color(0.7, 0.82, 1.0))
 
 
 func _draw_news() -> void:

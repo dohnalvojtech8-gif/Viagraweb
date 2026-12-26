@@ -1,15 +1,25 @@
 class_name Hero
 extends Unit
-## Hrdina: rozkazy, úrovně, body do schopností, obnova a oživení.
+## Hrdina: rozkazy, úrovně, předměty, návrat, obnova a oživení. Co umí jeho schopnosti, řeší Kit.
 
 const SLOTS := ["Q", "W", "E", "R"]
 const ROLES := ["Toplaner", "Jungler", "Midlaner", "AD carry", "Support"]
-const ITEM_SLOTS := 6
+const ITEM_SLOTS := Items.SLOTS
 
+var hero_id := ""
+var data: Dictionary
+var kit: Kit
+var pose: HeroPose
 var hero_name := ""
+var player_name := ""                ## jméno člověka, u počítače prázdné
 var role := "Midlaner"
-var items: Array[String] = []        ## předměty; obchod ve hře zatím není
+var items: Array[String] = []
 var seen_items: Array[String] = []   ## co měl, když ho soupeři naposledy viděli
+var potions := 0
+var potion_left := 0.0
+var ward_cd := 0.0                   ## Štít prázdnoty
+var ward_block := {}                 ## kterou schopnost štít právě ruší
+var recall_left := 0.0
 var level := 1
 var xp := 0.0
 var points := 1
@@ -22,12 +32,21 @@ var kills := 0
 var deaths := 0
 var assists := 0
 var streak := 0                ## zabití rychle po sobě
+var spree := 0                 ## zabití bez smrti
+var last_spree := 0            ## kolik jich měl, než padl
 var last_kill_time := -1000.0
 var respawn_left := 0.0
 var blue_left := 0.0           ## posílení z velkých táborů
 var red_left := 0.0
 var hurt_by := {}              ## kdo ho nedávno zranil, kvůli asistencím
+var helped_by := {}            ## kdo mu nedávno pomohl štítem nebo léčením
 var last_fight := {}           ## kdy naposledy zranil který tábor
+var fight_time := -100.0       ## kdy naposledy dal nebo dostal ránu od hrdiny
+var hurt_time := -100.0        ## kdy naposledy dostal jakoukoli ránu
+var coin_count := 0
+var attack_taken := 0.0         ## kolik ho zranily útoky a kolik schopnosti, kvůli volbě obrany
+var ability_taken := 0.0
+var loan := 0.0                      ## Půjčka: kolik vyléčí štít, který vydržel
 
 var has_dest := false
 var dest := Vector2.ZERO
@@ -38,16 +57,100 @@ var queued_slot := ""
 var queued_point := Vector2.ZERO
 
 
+func configure(new_id: String) -> void:
+	hero_id = new_id
+	data = HeroData.of(new_id)
+	kind = Kind.HERO
+	hero_name = data["name"]
+	radius = data["radius"]
+	height = data["height"]
+	attack_windup = data["windup"]
+	attack_period = data["period"]
+	projectile_speed = data["shot"]
+	kit = Kit.create(self)
+	gold = Balance.START_GOLD
+	refresh_stats()
+	hp = max_hp
+
+
+# --- Hodnoty ---
+
+## Přepočítá hodnoty po nové úrovni nebo koupi. Přibylé životy se rovnou doplní.
+func refresh_stats() -> void:
+	var before := max_hp
+	var up := level - 1
+	max_hp = data["hp"] + data["hp_level"] * up + Items.sum(items, "hp")
+	hp = clampf(hp + maxf(0.0, max_hp - before), 0.0, max_hp)
+	damage = data["attack"] + data["attack_level"] * up + Items.sum(items, "attack")
+	base_speed = data["speed"] + Items.sum(items, "speed")
+	attack_range = data["range"]
+
+
+func skill(slot: String) -> Dictionary:
+	return data[slot]
+
+
+## Číslo schopnosti na současném stupni, před naučením na prvním.
+func value(slot: String, key: String) -> float:
+	return HeroData.value(data[slot], key, slot, maxi(1, ranks.get(slot, 1)))
+
+
+func passive_value() -> float:
+	return data["P"]["base"] + data["P"]["level"] * (level - 1)
+
+
+func speed() -> float:
+	var k := 1.0 + boost("speed") + Items.sum(items, "move") + kit.speed_bonus()
+	if game.has_aura(self, "guard"):
+		k += Items.AURA_MOVE
+	return base_speed * k * (1.0 - (slow_amount if slow_left > 0.0 else 0.0)) * (1.0 - game.drag_on(self))
+
+
+func attack_rate() -> float:
+	return super() + Items.sum(items, "rate") + kit.rate_bonus()
+
+
+func in_attack_range(other: Unit) -> bool:
+	return edge_distance(other) <= attack_range + kit.range_bonus()
+
+
+func reach() -> float:
+	return attack_range + kit.range_bonus()
+
+
+func armor() -> float:
+	return Items.sum(items, "armor") + (Items.AURA_GUARD if game.has_aura(self, "guard") else 0.0)
+
+
+func resist() -> float:
+	return Items.sum(items, "resist") + (Items.AURA_GUARD if game.has_aura(self, "guard") else 0.0)
+
+
+func attack_damage(_target: Unit) -> float:
+	return damage + kit.damage_bonus()
+
+
+func in_combat(seconds := 5.0) -> bool:
+	return game.time - maxf(fight_time, hurt_time) < seconds
+
+
+func at_spawn() -> bool:
+	return pos.distance_to(Arena.spawn_point(team)) < Balance.SHOP_RADIUS
+
+
 # --- Rozkazy ---
 
 func order_move(p: Vector2) -> void:
+	recall_left = 0.0
 	attack_target = null
-	cancel_windup()
+	if not kit.fires_on_move():
+		cancel_windup()
 	dest = game.resolve_position(p, radius)
 	has_dest = true
 
 
 func order_attack(u: Unit) -> void:
+	recall_left = 0.0
 	if attack_target == u:
 		return
 	if windup_target != u:
@@ -57,15 +160,17 @@ func order_attack(u: Unit) -> void:
 
 
 func order_stop() -> void:
+	recall_left = 0.0
 	attack_target = null
 	has_dest = false
 	cancel_windup()
 
 
 func order_cast(slot: String, p: Vector2) -> bool:
-	if not can_cast(slot):
+	if not can_cast(slot) or not kit.has_target(slot, p):
 		return false
-	if cast_left > 0.0 or untargetable:
+	recall_left = 0.0
+	if cast_left > 0.0 or untargetable or dash_left > 0.0 or stun_left > 0.0:
 		queued_slot = slot
 		queued_point = p
 		return true
@@ -73,18 +178,24 @@ func order_cast(slot: String, p: Vector2) -> bool:
 	return true
 
 
+func order_recall() -> void:
+	if not alive or untargetable or recall_left > 0.0 or stun_left > 0.0:
+		return
+	order_stop()
+	recall_left = Balance.RECALL_TIME
+
+
 func can_cast(slot: String) -> bool:
-	return alive and ranks[slot] > 0 and cooldowns[slot] <= 0.0
+	return alive and ranks[slot] > 0 and (cooldowns[slot] <= 0.0 or kit.recast(slot))
 
 
 func _begin_cast(slot: String, p: Vector2) -> void:
 	cancel_windup()
 	cast_slot = slot
 	cast_point = p
-	cast_left = Balance.ABILITIES[slot]["cast"]
-	face(p)
-	cooldown_max[slot] = Balance.ability(slot, "cooldown", ranks[slot])
-	cooldowns[slot] = cooldown_max[slot]
+	cast_left = skill(slot).get("cast", 0.0)
+	if p.distance_to(pos) > 1.0 and skill(slot)["aim"] != "self":
+		face(p)
 	if cast_left <= 0.0:
 		_finish_cast()
 
@@ -93,12 +204,72 @@ func _finish_cast() -> void:
 	var slot := cast_slot
 	cast_slot = ""
 	cast_left = 0.0
-	perform(slot, cast_point)
+	if kit.use(slot, cast_point):
+		start_cooldown(slot)
 
 
-## Přepíše konkrétní hrdina.
-func perform(_slot: String, _p: Vector2) -> void:
-	pass
+func start_cooldown(slot: String) -> void:
+	cooldown_max[slot] = value(slot, "cooldown")
+	cooldowns[slot] = cooldown_max[slot]
+
+
+# --- Obchod ---
+
+## Přání hráče. Online o nich rozhoduje hostitel zápasu, proto jdou přes order.
+func order_buy(id_: String) -> bool:
+	return buy(id_)
+
+
+func order_sell(place: int) -> bool:
+	return sell(place)
+
+
+func can_shop() -> bool:
+	return not alive or at_spawn()
+
+
+func buy(id_: String) -> bool:
+	if not can_shop() or not Items.ALL.has(id_) or Items.problem(id_, items, potions, gold) != "":
+		return false
+	var d: Dictionary = Items.ALL[id_]
+	gold -= Items.cost(id_, items)
+	if id_ == "lektvar":
+		potions += 1
+		if "lektvar" not in items:
+			items.append(id_)
+	else:
+		var at := items.find(d.get("from", ""))
+		if at >= 0:
+			items[at] = id_
+		else:
+			items.append(id_)
+	refresh_stats()
+	return true
+
+
+func sell(place: int) -> bool:
+	if not can_shop() or place < 0 or place >= items.size():
+		return false
+	var id_ := items[place]
+	gold += floorf(Items.ALL[id_]["price"] * Items.SELL)
+	if id_ == "lektvar" and potions > 1:
+		potions -= 1
+	else:
+		if id_ == "lektvar":
+			potions = 0
+		items.remove_at(place)
+	refresh_stats()
+	return true
+
+
+func use_item(place: int) -> bool:
+	if not alive or place < 0 or place >= items.size() or items[place] != "lektvar" or potion_left > 0.0 or hp >= max_hp:
+		return false
+	potions -= 1
+	potion_left = Items.POTION_TIME
+	if potions <= 0:
+		items.remove_at(place)
+	return true
 
 
 # --- Úrovně ---
@@ -133,18 +304,16 @@ func gain_xp(amount: float) -> void:
 		xp -= Balance.xp_to_next(level)
 		level += 1
 		points += 1
-		_apply_level()
+		refresh_stats()
 		game.on_level_up(self)
 	if level >= Balance.MAX_LEVEL:
 		xp = 0.0
 
 
-func _apply_level() -> void:
-	pass
-
-
-func regen() -> float:
-	return 0.0
+## Bonus k poškození ve fázi zápasu, ve které je hrdina silný.
+func phase_bonus() -> float:
+	var p: Array = HeroData.PHASES[data["phase"]]
+	return p[2] if level >= p[0] and level <= p[1] else 0.0
 
 
 # --- Průběh ---
@@ -156,19 +325,38 @@ func tick(delta: float) -> void:
 			_respawn()
 	blue_left = maxf(0.0, blue_left - delta)
 	red_left = maxf(0.0, red_left - delta)
-	var haste := 1.0 + (Balance.BLUE_COOLDOWN if blue_left > 0.0 else 0.0)
+	ward_cd = maxf(0.0, ward_cd - delta)
+	var haste := 1.0 + (Balance.BLUE_COOLDOWN if blue_left > 0.0 else 0.0) + Items.sum(items, "haste")
 	for s: String in SLOTS:
 		cooldowns[s] = maxf(0.0, cooldowns[s] - delta * haste)
+	if game.time >= Balance.INCOME_START:
+		gold += Balance.INCOME * delta
 	if not alive:
 		return
-	if seen_items != items and game.sees(1 - team, self):
+	if seen_items != items and seen[1 - team]:
 		seen_items = items.duplicate()
 	super(delta)
-	var heal := regen()
-	if pos.distance_to(Arena.spawn_point(team)) < 700.0:
-		heal += max_hp * Balance.BASE_HEAL
-	hp = minf(max_hp, hp + heal * delta)
+	if not alive:
+		return
+	kit.tick(delta)
+	_heal_over_time(delta)
+	if controlled(delta):
+		if stun_left > 0.0 or fear_left > 0.0:
+			recall_left = 0.0
+			if cast_left > 0.0:
+				# Přerušená schopnost se neztratí, jen se musí seslat znovu.
+				cast_left = 0.0
+				cast_slot = ""
+		return
 	if untargetable:
+		return
+	if recall_left > 0.0:
+		recall_left -= delta
+		if recall_left <= 0.0:
+			game.show_fx("shadow_burst", [pos])
+			pos = Arena.spawn_point(team)
+			prev_pos = pos
+			game.show_fx("arrive", [pos])
 		return
 	if cast_left > 0.0:
 		cast_left -= delta
@@ -178,29 +366,61 @@ func tick(delta: float) -> void:
 	if queued_slot != "":
 		var q := queued_slot
 		queued_slot = ""
-		if can_cast(q):
+		if can_cast(q) and kit.has_target(q, queued_point):
 			_begin_cast(q, queued_point)
 			return
 	_follow_orders(delta)
 
 
+func _heal_over_time(delta: float) -> void:
+	var heal: float = data["regen"] + data["regen_level"] * (level - 1) + boost("regen")
+	if at_spawn():
+		heal += max_hp * Balance.BASE_HEAL
+	if potion_left > 0.0:
+		potion_left -= delta
+		heal += Items.POTION_HEAL / Items.POTION_TIME
+	if not in_combat():
+		heal += max_hp * Items.sum(items, "rest_heal")
+	hp = minf(max_hp, hp + heal * delta)
+
+
 func _follow_orders(delta: float) -> void:
-	if attack_target != null and not (is_instance_valid(attack_target) and attack_target.can_be_hit() and game.sees(team, attack_target)):
+	if attack_target != null and not (is_instance_valid(attack_target) and game.can_harm(self, attack_target) and game.sees(team, attack_target)):
 		attack_target = null
+	var running := kit.fires_on_move()
 	if attack_target != null:
 		if windup_left > 0.0:
 			return
 		if in_attack_range(attack_target):
-			try_attack(attack_target)
+			if kit.may_attack():
+				try_attack(attack_target)
 		else:
 			walk_to(attack_target.pos, delta)
 	elif has_dest:
+		if running and windup_left <= 0.0 and attack_cd <= 0.0 and kit.may_attack():
+			var near := kit.nearest_foe(reach() + radius)
+			if near:
+				try_attack(near)
 		if walk_to(dest, delta):
 			has_dest = false
 
 
+func _release_attack(target: Unit) -> void:
+	stealth_left = 0.0
+	kit.attack(target, attack_damage(target))
+	if pose:
+		pose.kick()
+
+
+func on_shield_end(s: Dictionary) -> void:
+	if s["tag"] == "loan" and s["amount"] > 0.0:
+		kit.heal(self, loan)
+
+
 func on_death(_killer: Unit) -> void:
 	deaths += 1
+	last_spree = spree
+	spree = 0
 	blue_left = 0.0
 	red_left = 0.0
 	respawn_left = Balance.RESPAWN_BASE + Balance.RESPAWN_PER_LEVEL * level
@@ -208,15 +428,22 @@ func on_death(_killer: Unit) -> void:
 	cast_left = 0.0
 	cast_slot = ""
 	queued_slot = ""
+	potion_left = 0.0
 	untargetable = false
+	clear_effects()
+	kit.reset()
 
 
 func _respawn() -> void:
 	alive = true
 	hp = max_hp
-	slow_left = 0.0
-	mark_left = 0.0
+	clear_effects()
 	pos = Arena.spawn_point(team)
 	prev_pos = pos
 	facing = Arena.forward(team)
 	game.on_respawn(self)
+
+
+func animate(delta: float) -> void:
+	if pose:
+		pose.animate(delta)

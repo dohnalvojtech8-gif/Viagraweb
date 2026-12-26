@@ -1,0 +1,231 @@
+class_name HeroSelect
+extends Control
+## Příprava zápasu: vlevo můj tým, vpravo soupeři, uprostřed výběr z patnácti hrdinů.
+## Na každém z deseti míst může být člověk, počítač, nebo nikdo.
+
+signal confirmed
+signal back
+
+const GOLD := Color(0.85, 0.68, 0.36)
+const CELL := Color(0.075, 0.07, 0.13)
+const DIM := Color(0.68, 0.66, 0.78)
+const TEAM := [Color(0.45, 0.78, 1.0), Color(1.0, 0.45, 0.4)]
+const SIDE := 380.0
+
+var match_: MatchSetup
+var title_font: FontFile = load("res://assets/fonts/cinzel.ttf")
+var _font: Font
+var _hot: Array[Dictionary] = []
+var _tip_slot := ""
+
+
+func _ready() -> void:
+	_font = ThemeDB.fallback_font
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+
+
+func _process(_delta: float) -> void:
+	if is_visible_in_tree():
+		queue_redraw()
+
+
+func mine() -> Dictionary:
+	return match_.slots[match_.me]
+
+
+# --- Akce ---
+
+func pick(id: String) -> void:
+	if match_.taken(id, match_.me) and _human_has(id):
+		return
+	# Počítač ustoupí a vybere si jiného hrdinu.
+	for i in 10:
+		if i != match_.me and MatchSetup.team_of(i) == MatchSetup.team_of(match_.me) and match_.slots[i]["hero"] == id:
+			match_.slots[i]["hero"] = ""
+	# Hrdina jde na svou obvyklou pozici, pokud si hráč pozici nevybral sám.
+	mine()["hero"] = id
+
+
+func _human_has(id: String) -> bool:
+	for i in 10:
+		if i != match_.me and MatchSetup.team_of(i) == MatchSetup.team_of(match_.me) and match_.slots[i]["who"] == MatchSetup.Who.HUMAN and match_.slots[i]["hero"] == id:
+			return true
+	return false
+
+
+func go_to(i: int) -> void:
+	if match_.slots[i]["who"] != MatchSetup.Who.HUMAN:
+		match_.move(match_.me, i)
+
+
+func toggle(i: int) -> void:
+	var s := match_.slots[i]
+	if s["who"] != MatchSetup.Who.HUMAN:
+		s["who"] = MatchSetup.Who.EMPTY if s["who"] == MatchSetup.Who.BOT else MatchSetup.Who.BOT
+		s["hero"] = ""
+
+
+func fill_team(team: int) -> void:
+	var who := MatchSetup.Who.EMPTY if match_.count(MatchSetup.Who.BOT, team) > 0 else MatchSetup.Who.BOT
+	for i in 10:
+		if MatchSetup.team_of(i) == team and match_.slots[i]["who"] != MatchSetup.Who.HUMAN:
+			match_.slots[i]["who"] = who
+			match_.slots[i]["hero"] = ""
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		accept_event()
+		for h in _hot:
+			if (h["rect"] as Rect2).has_point(event.position):
+				(h["call"] as Callable).call()
+				return
+
+
+func rect_of(id: String) -> Rect2:
+	for h in _hot:
+		if h["id"] == id:
+			return h["rect"]
+	return Rect2()
+
+
+# --- Kreslení ---
+
+func _on(rect: Rect2, id: String, call_: Callable) -> bool:
+	_hot.append({"rect": rect, "id": id, "call": call_})
+	return rect.has_point(get_local_mouse_position())
+
+
+func _text(text: String, at: Vector2, font_size: int, color: Color, align := -1, font: Font = null) -> void:
+	var f := font if font else _font
+	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	draw_string(f, at - Vector2(w * 0.5 * (align + 1), 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+
+
+func _box(r: Rect2, fill: Color, edge := Color(0, 0, 0, 0), width := 1.0) -> void:
+	draw_rect(r, fill)
+	draw_rect(r, edge, false, width)
+
+
+func _draw() -> void:
+	if match_ == null:
+		return
+	_hot.clear()
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.028, 0.024, 0.055))
+	var c := size.x * 0.5
+	_text("Vyber si hrdinu", Vector2(c, 62), 42, Color(0.96, 0.92, 1.0), 0, title_font)
+	_draw_team(MatchSetup.team_of(match_.me), 34.0)
+	_draw_team(1 - MatchSetup.team_of(match_.me), size.x - 34.0 - SIDE)
+	_draw_hero(Rect2(34.0 + SIDE + 30.0, 92, size.x - 2.0 * (64.0 + SIDE), 470))
+	_draw_grid(Rect2(34.0 + SIDE + 30.0, 580, size.x - 2.0 * (64.0 + SIDE), size.y - 580 - 118))
+	var y := size.y - 92.0
+	var go := Rect2(c - 190, y, 380, 66)
+	var over := _on(go, "go", func() -> void: confirmed.emit())
+	_box(go, Color(0.36, 0.18, 0.62).lightened(0.12 if over else 0.0), GOLD, 2.0)
+	_text("Do boje", go.get_center() + Vector2(0, 11), 32, Color.WHITE, 0, title_font)
+	var out := Rect2(34, y + 8, 180, 50)
+	over = _on(out, "back", func() -> void: back.emit())
+	_box(out, CELL.lightened(0.1 if over else 0.0), Color(GOLD, 0.5))
+	_text("Zpět", out.get_center() + Vector2(0, 8), 22, Color.WHITE, 0, title_font)
+
+
+func _draw_team(team: int, x: float) -> void:
+	var mine_ := team == MatchSetup.team_of(match_.me)
+	_text("Můj tým" if mine_ else "Soupeři", Vector2(x, 116), 28, TEAM[team], -1, title_font)
+	for role in 5:
+		var i := team * 5 + role
+		var s := match_.slots[i]
+		var r := Rect2(x, 136 + role * 148, SIDE, 136)
+		var me := i == match_.me
+		_box(r, Color(0.1, 0.13, 0.12) if me else CELL, Color(0.45, 0.95, 0.55) if me else Color(TEAM[team], 0.4), 2.0 if me else 1.0)
+		var at := r.position + Vector2(66, 68)
+		draw_circle(at, 50, Color(0.03, 0.025, 0.06))
+		if s["hero"] != "" and s["who"] != MatchSetup.Who.EMPTY:
+			Art.round_face(self, s["hero"], at, 48.0)
+		else:
+			_text("?" if s["who"] == MatchSetup.Who.BOT else "–", at + Vector2(0, 14), 40, Color(1, 1, 1, 0.25), 0)
+		draw_arc(at, 50, 0, TAU, 48, TEAM[team] if s["who"] != MatchSetup.Who.EMPTY else Color(1, 1, 1, 0.15), 2.5, true)
+		var tx := x + 134
+		_text(MatchSetup.role_of(i), Vector2(tx, r.position.y + 32), 18, Color(1.0, 0.88, 0.62))
+		var who: String = ["Počítač", s["name"] if s["name"] != "" else "Ty", "Nikdo"][s["who"]]
+		_text(who, Vector2(tx, r.position.y + 58), 22, Color(0.55, 1.0, 0.65) if me else (Color.WHITE if s["who"] != MatchSetup.Who.EMPTY else Color(1, 1, 1, 0.4)))
+		if s["who"] == MatchSetup.Who.HUMAN:
+			_text(HeroData.of(s["hero"])["name"] if s["hero"] != "" else "vybírá…", Vector2(tx, r.position.y + 84), 18, DIM)
+			continue
+		var a := Rect2(tx, r.end.y - 50, 104, 36)
+		var over := _on(a, "slot_%d" % i, toggle.bind(i))
+		_box(a, CELL.lightened(0.16 if over else 0.06), Color(GOLD, 0.45))
+		_text("Vynechat" if s["who"] == MatchSetup.Who.BOT else "Počítač", a.get_center() + Vector2(0, 6), 16, Color.WHITE, 0)
+		var b := Rect2(tx + 112, r.end.y - 50, 118, 36)
+		over = _on(b, "go_%d" % i, go_to.bind(i))
+		_box(b, CELL.lightened(0.16 if over else 0.06), Color(GOLD, 0.45))
+		_text("Hrát tady", b.get_center() + Vector2(0, 6), 16, Color.WHITE, 0)
+	var all := Rect2(x + SIDE - 214, 90, 214, 36)
+	var hot := _on(all, "team_%d" % team, fill_team.bind(team))
+	_box(all, CELL.lightened(0.12 if hot else 0.03), Color(GOLD, 0.45))
+	_text("Vypnout počítače" if match_.count(MatchSetup.Who.BOT, team) > 0 else "Doplnit počítače", all.get_center() + Vector2(0, 6), 16, Color.WHITE, 0)
+
+
+func _draw_hero(r: Rect2) -> void:
+	var id: String = mine()["hero"]
+	_box(r, CELL)
+	if id == "":
+		_text("Vyber hrdinu dole", r.get_center(), 28, DIM, 0)
+		return
+	var d := HeroData.of(id)
+	var pic := Art.card(id)
+	if pic:
+		var ratio := pic.get_size()
+		var h := ratio.x * r.size.y / r.size.x
+		draw_texture_rect_region(pic, r, Rect2(0, (ratio.y - h) * 0.35, ratio.x, h))
+	# Spodek obrázku ztmavne, aby se dal číst text.
+	var low := r.position.y + 190
+	draw_polygon(PackedVector2Array([Vector2(r.position.x, low), Vector2(r.end.x, low), r.end, Vector2(r.position.x, r.end.y)]),
+		PackedColorArray([Color(0.02, 0.015, 0.05, 0.0), Color(0.02, 0.015, 0.05, 0.0), Color(0.02, 0.015, 0.05, 0.97), Color(0.02, 0.015, 0.05, 0.97)]))
+	draw_rect(r, Color(GOLD, 0.7), false, 2.0)
+	var x := r.position.x + 26
+	for o: Vector2 in [Vector2(2, 3), Vector2.ZERO]:
+		_text(d["name"], Vector2(x, r.end.y - 182) + o, 52, Color(0, 0, 0, 0.8) if o != Vector2.ZERO else Color.WHITE, -1, title_font)
+	var phase: Array = HeroData.PHASES[d["phase"]]
+	_text("%s, %s. Nejsilnější: %s." % [d["role"], d["title"], phase[3]], Vector2(x, r.end.y - 152), 19, Color(1.0, 0.88, 0.62))
+	_text(d["play"], Vector2(x, r.end.y - 126), 18, Color(0.92, 0.91, 0.97))
+	_tip_slot = "Q" if _tip_slot == "" else _tip_slot
+	for i in 5:
+		var slot: String = ["P", "Q", "W", "E", "R"][i]
+		var box := Rect2(x + i * 82, r.end.y - 104, 70, 70)
+		if box.has_point(get_local_mouse_position()):
+			_tip_slot = slot
+		if slot == "P":
+			draw_rect(box, Color(0.1, 0.08, 0.16))
+			Art.round_face(self, id, box.get_center(), 32)
+		else:
+			var icon := Art.skill(id, slot)
+			draw_rect(box, (d[slot]["color"] as Color).darkened(0.75))
+			if icon:
+				draw_texture_rect(icon, box, false)
+		draw_rect(box, GOLD if slot == _tip_slot else Color(GOLD, 0.35), false, 2.5 if slot == _tip_slot else 1.0)
+		_text(slot if slot != "P" else "Pasivní", Vector2(box.get_center().x, box.end.y + 20), 15, DIM, 0)
+	var tx := x + 5 * 82 + 14
+	_text(d[_tip_slot]["name"], Vector2(tx, r.end.y - 84), 22, Color(1.0, 0.9, 0.7), -1, title_font)
+	draw_multiline_string(_font, Vector2(tx, r.end.y - 58), d[_tip_slot]["text"], HORIZONTAL_ALIGNMENT_LEFT, r.end.x - tx - 24, 17, 3, Color(0.93, 0.92, 0.98))
+
+
+func _draw_grid(r: Rect2) -> void:
+	var w := r.size.x / 5.0
+	for col in 5:
+		var role: String = Hero.ROLES[col]
+		_text(role, Vector2(r.position.x + (col + 0.5) * w, r.position.y + 22), 18, Color(1.0, 0.88, 0.62), 0)
+		var side := minf(92.0, (r.size.y - 50.0) / 3.0 - 12.0)
+		for row in 3:
+			var id: String = HeroData.BY_ROLE[role][row]
+			var cell := Rect2(r.position.x + col * w + 6, r.position.y + 36 + row * (side + 12.0), w - 12, side + 4)
+			var chosen: bool = mine()["hero"] == id
+			var blocked := _human_has(id)
+			var over := _on(cell, "hero_" + id, pick.bind(id))
+			_box(cell, Color(0.2, 0.13, 0.32) if chosen else CELL.lightened(0.09 if over else 0.0), GOLD if chosen else Color(GOLD, 0.28), 2.5 if chosen else 1.0)
+			var face := Rect2(cell.position + Vector2(5, 5), Vector2(side - 6, side - 6))
+			var pic := Art.face(id)
+			if pic:
+				draw_texture_rect(pic, face, false, Color(0.35, 0.35, 0.4) if blocked else Color.WHITE)
+			_text(HeroData.of(id)["name"], Vector2(face.end.x + 10, cell.get_center().y + 6), 18, DIM if blocked else Color.WHITE)

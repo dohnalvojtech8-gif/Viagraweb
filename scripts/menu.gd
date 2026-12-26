@@ -5,11 +5,15 @@ extends Control
 signal play
 signal resume
 signal restart
+signal leave
 
 const CONTROLS := [
 	["Pravé tlačítko myši", "pohyb, na soupeři útok"],
 	["Q  W  E  R", "schopnosti; při podržení ukážou dosah, po puštění se sešlou"],
 	["Ctrl + Q W E R", "vylepšit schopnost (nebo kliknout na +)"],
+	["B", "návrat na základnu, trvá 8 sekund"],
+	["P", "obchod (nebo kliknout na zlato), nakupuje se na základně"],
+	["1 až 6", "použít předmět, třeba lektvar"],
 	["Z", "zamknout nebo odemknout kameru"],
 	["Mezerník", "vrátit pohled na hrdinu"],
 	["Tab", "tabulka hráčů (stisknout, nebo podržet)"],
@@ -71,7 +75,7 @@ func _text(text: String, font_size: int, color: Color, title := false) -> void:
 func _button(text: String, action: Callable, first := false) -> void:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(360, 66)
+	b.custom_minimum_size = Vector2(420, 62)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	b.add_theme_font_override("font", title_font)
 	b.add_theme_font_size_override("font_size", 28)
@@ -107,11 +111,16 @@ func _controls() -> void:
 func show_start() -> void:
 	_open(true)
 	_text("5v5", 110, Color(0.96, 0.92, 1.0), true)
-	_text("Celá mapa, pět na pět. Hraješ za Dark Horna na střední linii.", 26, Color(0.75, 0.7, 0.9))
-	_text("Znič rudé věže a za nimi rudé jádro. V džungli a řece získáš posílení.", 22, Color(0.85, 0.84, 0.92))
+	_text("Pět na pět, tři linie, džungle a patnáct hrdinů.", 26, Color(0.75, 0.7, 0.9))
+	_text("Znič rudé věže a za nimi rudé jádro.", 22, Color(0.85, 0.84, 0.92))
 	_controls()
-	_button("Hrát", func() -> void: play.emit(), true)
+	_button("Vybrat hrdinu", func() -> void: play.emit(), true)
 	_button("Konec", get_tree().quit)
+
+
+func show_loading() -> void:
+	_open(true)
+	_text("Připravuju bojiště…", 48, Color(0.96, 0.92, 1.0), true)
 
 
 func show_pause() -> void:
@@ -120,6 +129,7 @@ func show_pause() -> void:
 	_controls()
 	_button("Pokračovat", func() -> void: resume.emit(), true)
 	_button("Začít znovu", func() -> void: restart.emit())
+	_button("Do nabídky", func() -> void: leave.emit())
 	_button("Konec", get_tree().quit)
 
 
@@ -129,4 +139,5 @@ func show_end(won: bool, h: Hero, time: float) -> void:
 	_text("Čas %d:%02d     Úroveň %d" % [int(time) / 60, int(time) % 60, h.level], 26, Color(0.9, 0.88, 0.96))
 	_text("Zabití %d     Smrti %d     Asistence %d     Zabité miniony %d     Zlato %d" % [h.kills, h.deaths, h.assists, h.minion_kills, roundi(h.gold)], 26, Color(0.9, 0.88, 0.96))
 	_button("Hrát znovu", func() -> void: restart.emit(), true)
+	_button("Vybrat jiného hrdinu", func() -> void: leave.emit())
 	_button("Konec", get_tree().quit)

@@ -8,11 +8,12 @@ const KEYS := {
 	"cast_Q": KEY_Q, "cast_W": KEY_W, "cast_E": KEY_E, "cast_R": KEY_R,
 	# Fyzická poloha klávesy: na české klávesnici je tu Z, na anglické Y.
 	"camera_lock": KEY_Y, "camera_center": KEY_SPACE,
-	"scoreboard": KEY_TAB,
+	"scoreboard": KEY_TAB, "recall": KEY_B, "shop": KEY_P, "stop": KEY_S,
+	"item_1": KEY_1, "item_2": KEY_2, "item_3": KEY_3, "item_4": KEY_4, "item_5": KEY_5, "item_6": KEY_6,
 }
 
 var game: Game
-var hero: DarkHorn
+var hero: Hero
 var camera: CameraRig
 var hud: Hud
 var hovered: Unit
@@ -24,6 +25,8 @@ var _tab_was_open := false
 var _circle: MeshInstance3D
 var _reach: MeshInstance3D
 var _strip: MeshInstance3D
+var _fan: MeshInstance3D
+var _fan_for := ""
 var _hover_ring: MeshInstance3D
 var _tower_ring: MeshInstance3D
 
@@ -44,6 +47,7 @@ func _ready() -> void:
 	_reach = _make(0, Color(0.55, 0.7, 1.0, 0.55), 0.02)
 	_reach.material_override.set_shader_parameter("thickness", 0.008)
 	_strip = _make(1, Color(1.0, 0.45, 0.5), 0.14)
+	_fan = _make_fan()
 	_hover_ring = _make(0, Color(1.0, 0.3, 0.25), 0.12)
 	_hover_ring.material_override.set_shader_parameter("thickness", 0.12)
 	_tower_ring = _make(0, Color(1.0, 0.25, 0.2, 0.75), 0.03)
@@ -58,6 +62,32 @@ func _make(mode: int, color: Color, fill: float) -> MeshInstance3D:
 	return m
 
 
+func _make_fan() -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var look := StandardMaterial3D.new()
+	look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	look.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	look.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.material_override = look
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.visible = false
+	add_child(m)
+	return m
+
+
+## Výseč o daném dosahu a úhlu, míří směrem -Z.
+static func fan_mesh(reach: float, angle: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var parts := 24
+	for i in parts:
+		for k: int in [-1, i, i + 1]:
+			var a := deg_to_rad(angle) * (float(k) / parts - 0.5)
+			st.add_vertex(Vector3.ZERO if k < 0 else Vector3(sin(a), 0, -cos(a)) * reach)
+	return st.commit()
+
+
 func _mouse_ground() -> Vector2:
 	return camera.ground_point(get_viewport().get_mouse_position())
 
@@ -67,6 +97,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		var mouse := get_viewport().get_mouse_position()
+		if hud.shop.visible and hud.shop.covers(mouse):
+			return
 		if hud.over_minimap(mouse):
 			if event.button_index == MOUSE_BUTTON_LEFT:
 				_map_look = true
@@ -84,6 +116,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				var slot := hud.rank_button_at(get_viewport().get_mouse_position())
 				if slot != "":
 					hero.rank_up(slot)
+				elif hud.over_gold(mouse):
+					hud.shop.toggle()
+				elif hud.item_at(mouse) >= 0:
+					hero.use_item(hud.item_at(mouse))
 			MOUSE_BUTTON_WHEEL_UP:
 				camera.zoom(-1.0)
 			MOUSE_BUTTON_WHEEL_DOWN:
@@ -101,7 +137,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				hud.refuse(slot)
 		elif event.is_action_released("cast_" + slot) and aiming == slot:
 			aiming = ""
-			hero.order_cast(slot, _mouse_ground())
+			if not hero.order_cast(slot, _mouse_ground()):
+				hud.refuse(slot)
 	# Podržený Tab ukazuje tabulku do puštění, krátký stisk ji otevře nebo zavře.
 	if event.is_action_pressed("scoreboard"):
 		_tab_at = Time.get_ticks_msec()
@@ -109,6 +146,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.scoreboard.visible = true
 	elif event.is_action_released("scoreboard"):
 		hud.scoreboard.visible = not _tab_was_open and Time.get_ticks_msec() - _tab_at < TAP
+	if event.is_action_pressed("shop"):
+		hud.shop.toggle()
+	if event.is_action_pressed("recall"):
+		hero.order_recall()
+	if event.is_action_pressed("stop"):
+		hero.order_stop()
+	for i in Hero.ITEM_SLOTS:
+		if event.is_action_pressed("item_%d" % (i + 1)):
+			hero.use_item(i)
 	if event.is_action_pressed("camera_lock"):
 		camera.locked = not camera.locked
 
@@ -159,7 +205,7 @@ func _process(delta: float) -> void:
 	if _map_look:
 		camera.snap_to(Arena.to_world(hud.minimap.to_place(get_viewport().get_mouse_position())))
 	# Držené pravé tlačítko vede hrdinu za kurzorem.
-	if game.running and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not hud.over_minimap(get_viewport().get_mouse_position()):
+	if game.running and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not hud.over_minimap(get_viewport().get_mouse_position()) and not hud.shop.covers(get_viewport().get_mouse_position()):
 		_hold_time += delta
 		if _hold_time > 0.12:
 			_hold_time = 0.0
@@ -179,28 +225,51 @@ func _show_hover() -> void:
 
 
 func _show_aim() -> void:
-	_circle.visible = false
-	_reach.visible = false
-	_strip.visible = false
+	for m: MeshInstance3D in [_circle, _reach, _strip, _fan]:
+		m.visible = false
 	if aiming == "" or not hero.alive:
 		return
-	var a: Dictionary = Balance.ABILITIES[aiming]
+	var a := hero.skill(aiming)
 	var here := hero.visual_position()
-	var target := hero.aim(aiming, _mouse_ground())
-	_reach.visible = aiming != "Q"
-	_reach.position = here + Vector3(0, 0.05, 0)
-	_reach.scale = Vector3.ONE * a["range"] * 0.01
-	if aiming == "Q":
-		var d := (target - hero.pos).normalized()
-		var length: float = a["range"] * 0.01
-		_strip.visible = true
-		_strip.position = here + Vector3(d.x, 0, d.y) * length * 0.5 + Vector3(0, 0.06, 0)
-		_strip.rotation.y = atan2(-d.x, -d.y)
-		_strip.scale = Vector3(a["width"] * 0.01 + 0.15, 1, length * 0.5)
-	else:
-		_circle.visible = true
-		_circle.position = Arena.to_world(target, 0.06)
-		_circle.scale = Vector3.ONE * (a["radius"] * 0.01 if a.has("radius") else 0.6)
+	var target := hero.kit.aim(aiming, _mouse_ground())
+	var color: Color = a["color"]
+	var reach: float = a.get("range", 0.0)
+	var type: String = a["aim"]
+	if type in ["circle", "dash", "ally", "foe"] and reach < 3000.0:
+		_ring(_reach, here, reach, Color(color, 0.55))
+	match type:
+		"line":
+			var d := (target - hero.pos).normalized()
+			var length := minf(reach, 3000.0) * 0.01
+			_strip.visible = true
+			_strip.position = here + Vector3(d.x, 0, d.y) * length * 0.5 + Vector3(0, 0.06, 0)
+			_strip.rotation.y = atan2(-d.x, -d.y)
+			_strip.scale = Vector3(a["width"] * 0.01 + 0.15, 1, length * 0.5)
+			_strip.material_override.set_shader_parameter("color", color)
+		"cone":
+			var d := (target - hero.pos).normalized()
+			if _fan_for != hero.hero_id + aiming:
+				_fan_for = hero.hero_id + aiming
+				_fan.mesh = fan_mesh(reach * 0.01, a["angle"])
+			_fan.visible = true
+			_fan.position = here + Vector3(0, 0.07, 0)
+			_fan.rotation.y = atan2(-d.x, -d.y)
+			(_fan.material_override as StandardMaterial3D).albedo_color = Color(color, 0.35)
+		"self":
+			if a.has("radius"):
+				_ring(_circle, here, a["radius"], color)
+		"ally", "foe":
+			if hero.kit.has_target(aiming, _mouse_ground()):
+				_ring(_circle, Arena.to_world(target), 90.0, color)
+		_:
+			_ring(_circle, Arena.to_world(target), a.get("radius", 60.0), color)
+
+
+func _ring(m: MeshInstance3D, at: Vector3, r: float, color: Color) -> void:
+	m.visible = true
+	m.position = Vector3(at.x, at.y + 0.06, at.z)
+	m.scale = Vector3.ONE * r * 0.01
+	m.material_override.set_shader_parameter("color", color)
 
 
 func _show_tower_range() -> void:

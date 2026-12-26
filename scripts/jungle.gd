@@ -78,8 +78,8 @@ func _wake_lekron() -> void:
 	var giant: Monster = lekron_camp["monsters"][0]
 	giant.awake = true
 	giant.invulnerable = false
-	game.announcement.emit("Lekron se probudil", Color(1.0, 0.6, 0.25))
-	game.fx.slam(giant.pos, 700.0)
+	game.announce("Lekron se probudil", Color(1.0, 0.6, 0.25))
+	game.show_fx("slam", [giant.pos, 700.0])
 
 
 ## Volá Game, když bestie padne. Killer může být null.
@@ -109,13 +109,13 @@ func _tick_vent(delta: float) -> void:
 		Vent.QUIET:
 			if vent_count < Balance.VENT_TIMES.size() and game.time >= vent_next - Balance.VENT_WARNING:
 				vent = Vent.SHAKING
-				game.announcement.emit("Dole v řece se třese zem", Color(0.8, 0.6, 1.0))
+				game.announce("Dole v řece se třese zem", Color(0.8, 0.6, 1.0))
 		Vent.SHAKING:
 			if game.time >= vent_next:
 				vent = Vent.OPEN
 				vent_progress = [0.0, 0.0]
-				game.announcement.emit("Výtrysk je otevřený", Color(0.8, 0.6, 1.0))
-				game.fx.eclipse_burst(vent_pos)
+				game.announce("Výtrysk je otevřený", Color(0.8, 0.6, 1.0))
+				game.show_fx("eclipse_burst", [vent_pos, 340.0])
 		Vent.OPEN:
 			var inside := [0, 0]
 			for h in game.heroes:
@@ -138,8 +138,8 @@ func _absorb(team: int) -> void:
 	vent_holder = -1
 	if vent_count < Balance.VENT_TIMES.size():
 		vent_next = maxf(Balance.VENT_TIMES[vent_count], game.time + Balance.VENT_WARNING)
-	game.announcement.emit("%s tým vstřebal výtrysk" % ["Modrý", "Rudý"][team], game.team_color(team))
-	game.fx.eclipse_burst(vent_pos)
+	game.announce("%s tým vstřebal výtrysk" % ["Modrý", "Rudý"][team], game.team_color(team))
+	game.show_fx("eclipse_burst", [vent_pos, 340.0])
 
 
 ## Kolik sekund zbývá do dalšího výtrysku, INF když už žádný nebude.

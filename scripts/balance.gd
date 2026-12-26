@@ -3,36 +3,8 @@ class_name Balance
 ## [S] = schváleno v balanc-hry.md, [N] = návrh, který se teprve ladí.
 ## Vzdálenosti jsou v herních jednotkách (100 jednotek = 1 metr ve scéně).
 
-# --- Dark Horn ---------------------------------------------------------------
-const DH_HP := 540.0                 # [S]
-const DH_HP_PER_LEVEL := 95.0        # [S]
-const DH_ATTACK := 50.0              # [S]
-const DH_ATTACK_PER_LEVEL := 3.0     # [S]
-const DH_SPEED := 330.0              # [S]
-const DH_RANGE := 550.0              # [S]
-const DH_ATTACK_PERIOD := 1.5        # [S] sekund mezi útoky
-const DH_ATTACK_WINDUP := 0.28       # [S] nápřah, než střela vyletí
-const DH_REGEN := 2.0                # [S] životů za sekundu
-const DH_REGEN_PER_LEVEL := 0.2      # [S]
+# Hrdinové a jejich schopnosti jsou v hero_data.gd, předměty v items.gd.
 
-# Pasivní schopnost Dvojí proud: W označí, Q značku odpálí.
-const DH_MARK_TIME := 4.0            # [S]
-const DH_MARK_DAMAGE := 30.0         # [S] na 1. úrovni hrdiny
-const DH_MARK_PER_LEVEL := 5.0       # [S]
-
-## Pole mají jednu hodnotu pro každou úroveň schopnosti. Krajní hodnoty jsou
-## schválené, mezistupně se dopočítávají rovnoměrně.
-const ABILITIES := {
-	"Q": {"name": "Rudý výboj", "ranks": 5, "damage": [80.0, 260.0], "cooldown": [6.0, 4.0],   # [S]
-		"range": 1000.0, "width": 65.0, "speed": 1900.0, "cast": 0.22},                          # [S]
-	"W": {"name": "Modrá tíha", "ranks": 5, "damage": [60.0, 220.0], "cooldown": [11.0, 9.0],  # [S]
-		"slow": [0.25, 0.45],                                                                    # [S]
-		"range": 850.0, "radius": 240.0, "delay": 0.35, "duration": 2.0, "ticks": 4, "cast": 0.2}, # [S]
-	"E": {"name": "Pohlcení", "ranks": 5, "cooldown": [20.0, 14.0],                            # [S]
-		"range": 500.0, "hidden": 0.45, "cast": 0.0},                                            # [S]
-	"R": {"name": "Zatmění", "ranks": 3, "damage": [200.0, 450.0], "cooldown": [120.0, 80.0],  # [S]
-		"range": 700.0, "radius": 340.0, "pull_time": 1.1, "pull_speed": 260.0, "cast": 0.3},    # [S]
-}
 const R_LEVELS := [6, 11, 16]        # [S]
 
 # --- Úrovně, zlato a zkušenosti ----------------------------------------------
@@ -47,6 +19,19 @@ const FIRST_BLOOD_GOLD := 100.0      # [S] navíc za první zabití hrdiny v zá
 const STREAK_GOLD := [0.0, 50.0, 100.0, 150.0, 300.0]  # [S] navíc za 2. až 5. zabití v sérii
 const STREAK_TIME := 10.0            # [S] do kdy musí přijít další zabití
 const PENTA_TIME := 30.0             # [S] totéž pro páté zabití
+const START_GOLD := 500.0            # [S]
+const INCOME := 1.5                  # [S] zlata za sekundu
+const INCOME_START := 30.0           # [S]
+const ASSIST_GOLD := 150.0           # [S] rozdělí se mezi všechny, kdo pomohli
+const SPREE_FROM := 3                # [S] od kolika zabití bez smrti je odměna
+const SPREE_GOLD := 50.0             # [S] za každé další
+const SPREE_MOST := 300.0            # [S]
+const COIN_GOLD := 20.0              # [S] mince pro supporta
+const COIN_EVERY := 2                # [S] z každého kolikátého miniona
+const COIN_TIME := 8.0               # [S]
+const COIN_RADIUS := 900.0           # [S]
+const RECALL_TIME := 8.0             # [S]
+const SHOP_RADIUS := 700.0           # [S] jak blízko místa oživení jde nakupovat a léčit se
 const KILL_CREDIT_TIME := 10.0       # [S] dobije-li věž nebo minion
 const RESPAWN_BASE := 6.0            # [S]
 const RESPAWN_PER_LEVEL := 2.0       # [S]
@@ -129,10 +114,6 @@ static func at_rank(pair: Array, rank: int, ranks: int) -> float:
 	if rank <= 1:
 		return pair[0]
 	return lerpf(pair[0], pair[1], float(rank - 1) / float(ranks - 1))
-
-
-static func ability(slot: String, key: String, rank: int) -> float:
-	return at_rank(ABILITIES[slot][key], rank, ABILITIES[slot]["ranks"])
 
 
 static func xp_to_next(level: int) -> float:

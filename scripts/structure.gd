@@ -52,7 +52,7 @@ func tick(delta: float) -> void:
 
 
 func _valid(u: Unit) -> bool:
-	return u != null and is_instance_valid(u) and u.can_be_hit() and in_attack_range(u)
+	return u != null and is_instance_valid(u) and game.can_harm(self, u) and u.seen[team] and in_attack_range(u)
 
 
 func _choose_target() -> void:
