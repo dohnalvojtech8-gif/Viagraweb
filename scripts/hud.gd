@@ -5,6 +5,7 @@ extends Control
 const GOLD := Color(0.85, 0.68, 0.36)
 const PANEL := Color(0.035, 0.03, 0.07, 0.88)
 const SLOT := 84.0
+const SPECIAL := ["First blood", "Double kill", "Triple kill", "Quadra kill", "Penta kill"]
 const TIPS := {
 	"P": ["Dvojí proud", "Modrá schopnost soupeře označí. Rudý výboj značku odpálí a přidá poškození."],
 	"Q": ["Rudý výboj", "Výboj z pravé ruky zraní prvního soupeře v cestě a odpálí na něm modrou značku."],
@@ -23,6 +24,7 @@ var scoreboard: Scoreboard
 var title_font: FontFile = load("res://assets/fonts/cinzel.ttf")
 var portrait: Texture2D = load("res://assets/dark-horn-portret.jpg")
 var _font: Font
+var _bold := FontVariation.new()
 var _texts: Array[Dictionary] = []
 var _news: Array[Dictionary] = []
 var _refused := {"Q": 0.0, "W": 0.0, "E": 0.0, "R": 0.0}
@@ -31,12 +33,15 @@ var _shown_hp := {}
 
 func _ready() -> void:
 	_font = ThemeDB.fallback_font
+	_bold.base_font = title_font
+	_bold.variation_opentype = {"wght": 800}
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_priority = 20
 	minimap = Minimap.new()
 	add_child(minimap)
 	minimap.setup(game, hero, fog)
+	minimap.camera = camera
 	scoreboard = Scoreboard.new()
 	add_child(scoreboard)
 	scoreboard.setup(game, hero)
@@ -51,6 +56,8 @@ func _on_text(text: String, world: Vector3, color: Color, big: bool) -> void:
 
 func _on_news(text: String, color: Color) -> void:
 	_news.append({"text": text, "color": color, "age": 0.0})
+	if _news.size() > 3:
+		_news.pop_front()
 
 
 func over_minimap(p: Vector2) -> bool:
@@ -134,7 +141,7 @@ func _draw_bars() -> void:
 		var p := camera.unproject_position(head)
 		if p.x < -120 or p.y < -40 or p.x > size.x + 120 or p.y > size.y + 40:
 			continue
-		var color: Color = Color(0.3, 0.68, 1.0) if u.team == 0 else Color(0.95, 0.27, 0.22)
+		var color: Color = [Color(0.3, 0.68, 1.0), Color(0.95, 0.27, 0.22), Color(0.92, 0.72, 0.3)][u.team]
 		var id := u.get_instance_id()
 		var shown: float = lerpf(_shown_hp.get(id, u.hp), u.hp, 0.12)
 		_shown_hp[id] = shown
@@ -150,6 +157,24 @@ func _draw_bars() -> void:
 				draw_rect(box, Color(0.04, 0.03, 0.08, 0.95))
 				draw_rect(box, GOLD, false, 1.5)
 				_label(str(h.level), box.get_center() + Vector2(0, 6), 16, Color.WHITE)
+				_label(h.role if h != hero else "Ty", p + Vector2(0, -7), 14, Color(1, 1, 1, 0.8))
+				var dot := 0
+				for b: Array in [[h.blue_left, Color(0.35, 0.65, 1.0)], [h.red_left, Color(1.0, 0.35, 0.3)]]:
+					if b[0] > 0.0:
+						draw_circle(p + Vector2(74 + dot * 14, 8), 6.0, Color(0, 0, 0, 0.8))
+						draw_circle(p + Vector2(74 + dot * 14, 8), 4.5, b[1])
+						dot += 1
+			Unit.Kind.MONSTER:
+				var m := u as Monster
+				if not m.awake:
+					_label("Lekron spí", p, 16, Color(1.0, 0.75, 0.5, 0.8))
+				elif m.type == "lekron":
+					_bar(p, 220, 15, u, Color(1.0, 0.5, 0.15), shown, 1000.0)
+					_label("Lekron", p + Vector2(0, -7), 17, Color(1.0, 0.8, 0.55))
+				elif m.type == "small":
+					_bar(p, 58, 6, u, color, shown)
+				else:
+					_bar(p, 110, 10, u, color, shown, 250.0)
 			_:
 				_bar(p, 150, 13, u, color if not u.invulnerable else color.darkened(0.45), shown, 1000.0)
 				if u.invulnerable:
@@ -189,18 +214,72 @@ func _draw_texts() -> void:
 # --- Panely ---
 
 func _draw_top() -> void:
-	var foe: Hero = game.heroes[1 - hero.team]
 	var c := size.x * 0.5
 	draw_rect(Rect2(c - 170, 0, 340, 50), PANEL)
 	draw_line(Vector2(c - 170, 50), Vector2(c + 170, 50), GOLD, 2.0)
 	_label("%d:%02d" % [int(game.time) / 60, int(game.time) % 60], Vector2(c, 35), 26, Color(0.95, 0.92, 0.85))
-	_label(str(hero.kills), Vector2(c - 105, 36), 30, Color(0.45, 0.78, 1.0))
-	_label(str(foe.kills), Vector2(c + 105, 36), 30, Color(1.0, 0.42, 0.38))
+	_label(str(_team_kills(hero.team)), Vector2(c - 105, 36), 30, Color(0.45, 0.78, 1.0))
+	_label(str(_team_kills(1 - hero.team)), Vector2(c + 105, 36), 30, Color(1.0, 0.42, 0.38))
 	_label("%d FPS" % Engine.get_frames_per_second(), Vector2(size.x - 14, 24), 15, Color(1, 1, 1, 0.55), HORIZONTAL_ALIGNMENT_RIGHT)
 	var cam := "Kamera zamčená (Z)" if camera.locked else "Kamera volná (Z zamkne, mezerník vrátí)"
 	_label(cam, Vector2(size.x - 14, 46), 15, Color(1, 1, 1, 0.55), HORIZONTAL_ALIGNMENT_RIGHT)
 	if game.time < Balance.FIRST_WAVE:
-		_label("Miniony vyrazí za %d s" % ceili(Balance.FIRST_WAVE - game.time), Vector2(c, 86), 22, Color(0.9, 0.88, 1.0))
+		_label("Miniony vyrazí za %d s" % ceili(Balance.FIRST_WAVE - game.time), Vector2(c, 92), 22, Color(0.9, 0.88, 1.0))
+
+
+	_draw_goals(c)
+
+
+func _team_kills(team: int) -> int:
+	var n := 0
+	for h in game.heroes:
+		if h.team == team:
+			n += h.kills
+	return n
+
+
+func _clock(seconds: float) -> String:
+	var s := maxi(0, ceili(seconds))
+	return "%d:%02d" % [s / 60, s % 60]
+
+
+## Pod hodinami: kdy bude výtrysk a Lekron, kdo vstřebává a která posílení běží.
+func _draw_goals(c: float) -> void:
+	var j := game.jungle
+	var vent := "Výtrysky skončily"
+	if j.vent == Jungle.Vent.OPEN:
+		vent = "Výtrysk je otevřený"
+	elif j.vent_wait() < INF:
+		vent = "Výtrysk za " + _clock(j.vent_wait())
+	var giant := "Lekron je vzhůru"
+	if j.lekron() == null:
+		giant = "Lekron za " + _clock(j.lekron_camp["next"] - game.time)
+	draw_rect(Rect2(c - 520, 0, 344, 34), Color(PANEL, 0.7))
+	draw_rect(Rect2(c + 176, 0, 344, 34), Color(PANEL, 0.7))
+	_label(vent, Vector2(c - 348, 23), 17, Color(0.83, 0.68, 1.0))
+	_label(giant, Vector2(c + 348, 23), 17, Color(1.0, 0.72, 0.45))
+	for side: int in [-1, 1]:
+		var team := hero.team if side < 0 else 1 - hero.team
+		var x := c + side * 186.0
+		for i: int in game.vent_power[team]:
+			draw_circle(Vector2(x + side * i * 20, 50), 8, Color(0.05, 0.0, 0.1))
+			draw_arc(Vector2(x + side * i * 20, 50), 7, 0, TAU, 20, Color(0.75, 0.5, 1.0), 2.5, true)
+		if game.forge_left[team] > 0.0:
+			_label("Výheň " + _clock(game.forge_left[team]), Vector2(x + side * 120, 57), 17, Color(1.0, 0.65, 0.3))
+	if j.vent == Jungle.Vent.OPEN and (hero.pos.distance_to(j.vent_pos) < 2200.0 or j.vent_holder >= 0):
+		var r := Rect2(c - 190, 112, 380, 16)
+		draw_rect(r.grow(3.0), Color(0.02, 0.01, 0.05, 0.9))
+		for side: int in [-1, 1]:
+			var team := hero.team if side < 0 else 1 - hero.team
+			var w: float = 190.0 * j.vent_progress[team] / Balance.VENT_CAPTURE
+			draw_rect(Rect2(c - 190 if side < 0 else c + 190 - w, 112, w, 16), Color(0.35, 0.7, 1.0) if team == 0 else Color(1.0, 0.35, 0.3))
+		draw_line(Vector2(c, 110), Vector2(c, 130), Hud.GOLD, 2.0)
+		var who := "Stoupněte si do kruhu"
+		if j.vent_holder == 2:
+			who = "V kruhu jsou oba týmy, vstřebávání stojí"
+		elif j.vent_holder >= 0:
+			who = "Váš tým vstřebává hmotu" if j.vent_holder == hero.team else "Soupeři vstřebávají hmotu"
+		_label(who, Vector2(c, 154), 18, Color(0.9, 0.82, 1.0))
 
 
 func _draw_panel() -> void:
@@ -243,6 +322,16 @@ func _draw_panel() -> void:
 	_label("Miniony", Vector2(x, b.y - 74), 15, Color(0.75, 0.72, 0.8), HORIZONTAL_ALIGNMENT_LEFT)
 	_label(str(hero.minion_kills), Vector2(x, b.y - 51), 24, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
 	_label("Útok %d" % roundi(hero.damage), Vector2(x, b.y - 20), 17, Color(0.9, 0.85, 0.8), HORIZONTAL_ALIGNMENT_LEFT)
+
+	var bx := b.x - 296.0
+	for buff: Array in [["Obnova", hero.blue_left, Color(0.35, 0.62, 1.0)], ["Zpomalení", hero.red_left, Color(1.0, 0.35, 0.3)]]:
+		if buff[1] > 0.0:
+			var chip := Rect2(bx, b.y - 192, 128, 30)
+			draw_rect(chip, PANEL)
+			draw_rect(Rect2(chip.position, Vector2(chip.size.x * buff[1] / Balance.BUFF_TIME, chip.size.y)), Color(buff[2], 0.35))
+			draw_rect(chip, buff[2], false, 1.5)
+			_label("%s %d" % [buff[0], ceili(buff[1])], chip.get_center() + Vector2(0, 6), 16, Color.WHITE)
+			bx += 138.0
 
 	var mouse := get_viewport().get_mouse_position()
 	for s: String in Hero.SLOTS:
@@ -343,7 +432,25 @@ func _draw_tip(s: String) -> void:
 func _draw_news() -> void:
 	var y := size.y * 0.2
 	for n in _news:
-		var c: Color = n["color"]
-		c.a = smoothstep(0.0, 0.15, n["age"]) * (1.0 - smoothstep(2.2, 2.8, n["age"]))
-		_label(n["text"], Vector2(size.x * 0.5, y), 42, c, HORIZONTAL_ALIGNMENT_CENTER, title_font)
-		y += 54.0
+		var age: float = n["age"]
+		var special: bool = n["text"] in SPECIAL
+		var a := smoothstep(0.0, 0.1, age) * (1.0 - smoothstep(2.3, 2.8, age))
+		var font_size := 74 if special else 44
+		# Hlášení přiletí zvětšené a dosedne.
+		var pop := 1.0 + 0.7 * pow(maxf(0.0, 1.0 - age * 5.0), 2.0)
+		var w := _bold.get_string_size(n["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var mid := Vector2(size.x * 0.5, y)
+		var band := font_size * 0.72
+		var dark := Color(0.02, 0.01, 0.05, 0.78 * a)
+		for side: float in [-1.0, 1.0]:
+			var edge := mid.x + side * (w * 0.5 + 190.0)
+			draw_polygon(PackedVector2Array([Vector2(mid.x, y - band), Vector2(edge, y - band), Vector2(edge, y + band), Vector2(mid.x, y + band)]),
+				PackedColorArray([dark, Color(dark, 0.0), Color(dark, 0.0), dark]))
+		var c: Color = GOLD.lightened(0.35) if special else (n["color"] as Color).lightened(0.25)
+		c.a = a
+		draw_set_transform(mid, 0.0, Vector2.ONE * pop)
+		var at := Vector2(-w * 0.5, font_size * 0.35)
+		draw_string(_bold, at + Vector2(2, 3), n["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0, 0, 0, 0.8 * a))
+		draw_string(_bold, at, n["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, c)
+		draw_set_transform(Vector2.ZERO)
+		y += band * 2.0 + 12.0

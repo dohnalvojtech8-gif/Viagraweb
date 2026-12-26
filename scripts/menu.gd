@@ -13,6 +13,7 @@ const CONTROLS := [
 	["Z", "zamknout nebo odemknout kameru"],
 	["Mezerník", "vrátit pohled na hrdinu"],
 	["Tab", "tabulka hráčů (stisknout, nebo podržet)"],
+	["Minimapa", "levé tlačítko posune pohled, pravé pošle hrdinu"],
 	["Kolečko myši", "přiblížit nebo oddálit"],
 	["Esc", "pauza"],
 ]
@@ -106,8 +107,8 @@ func _controls() -> void:
 func show_start() -> void:
 	_open(true)
 	_text("5v5", 110, Color(0.96, 0.92, 1.0), true)
-	_text("První hratelná verze: Dark Horn, střední linie", 26, Color(0.75, 0.7, 0.9))
-	_text("Znič rudé věže a za nimi rudé jádro.", 22, Color(0.85, 0.84, 0.92))
+	_text("Celá mapa, pět na pět. Hraješ za Dark Horna na střední linii.", 26, Color(0.75, 0.7, 0.9))
+	_text("Znič rudé věže a za nimi rudé jádro. V džungli a řece získáš posílení.", 22, Color(0.85, 0.84, 0.92))
 	_controls()
 	_button("Hrát", func() -> void: play.emit(), true)
 	_button("Konec", get_tree().quit)
@@ -126,6 +127,6 @@ func show_end(won: bool, h: Hero, time: float) -> void:
 	_open(false)
 	_text("Vítězství" if won else "Porážka", 96, Color(0.55, 0.85, 1.0) if won else Color(1.0, 0.45, 0.42), true)
 	_text("Čas %d:%02d     Úroveň %d" % [int(time) / 60, int(time) % 60, h.level], 26, Color(0.9, 0.88, 0.96))
-	_text("Zabití %d     Smrti %d     Zabité miniony %d     Zlato %d" % [h.kills, h.deaths, h.minion_kills, roundi(h.gold)], 26, Color(0.9, 0.88, 0.96))
+	_text("Zabití %d     Smrti %d     Asistence %d     Zabité miniony %d     Zlato %d" % [h.kills, h.deaths, h.assists, h.minion_kills, roundi(h.gold)], 26, Color(0.9, 0.88, 0.96))
 	_button("Hrát znovu", func() -> void: restart.emit(), true)
 	_button("Konec", get_tree().quit)

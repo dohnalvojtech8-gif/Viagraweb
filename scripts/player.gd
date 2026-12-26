@@ -18,6 +18,7 @@ var hud: Hud
 var hovered: Unit
 var aiming := ""
 var _hold_time := 0.0
+var _map_look := false          ## levé tlačítko na minimapě vede kameru
 var _tab_at := 0
 var _tab_was_open := false
 var _circle: MeshInstance3D
@@ -65,7 +66,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not game.running:
 		return
 	if event is InputEventMouseButton and event.pressed:
-		if hud.over_minimap(get_viewport().get_mouse_position()) and event.button_index != MOUSE_BUTTON_WHEEL_UP and event.button_index != MOUSE_BUTTON_WHEEL_DOWN:
+		var mouse := get_viewport().get_mouse_position()
+		if hud.over_minimap(mouse):
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				_map_look = true
+			elif event.button_index == MOUSE_BUTTON_RIGHT and hero.alive:
+				hero.order_move(hud.minimap.to_place(mouse))
+				game.fx.order_ping(hero.dest, false)
 			return
 		match event.button_index:
 			MOUSE_BUTTON_RIGHT:
@@ -147,6 +154,10 @@ func _process(delta: float) -> void:
 	hovered = _pick() if game.running else null
 	if aiming != "" and (not hero.can_cast(aiming) or not game.running):
 		aiming = ""
+	_map_look = _map_look and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	camera.look_away = _map_look
+	if _map_look:
+		camera.snap_to(Arena.to_world(hud.minimap.to_place(get_viewport().get_mouse_position())))
 	# Držené pravé tlačítko vede hrdinu za kurzorem.
 	if game.running and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not hud.over_minimap(get_viewport().get_mouse_position()):
 		_hold_time += delta
@@ -188,7 +199,7 @@ func _show_aim() -> void:
 		_strip.scale = Vector3(a["width"] * 0.01 + 0.15, 1, length * 0.5)
 	else:
 		_circle.visible = true
-		_circle.position = LaneMap.to_world(target, 0.06)
+		_circle.position = Arena.to_world(target, 0.06)
 		_circle.scale = Vector3.ONE * (a["radius"] * 0.01 if a.has("radius") else 0.6)
 
 
@@ -199,6 +210,6 @@ func _show_tower_range() -> void:
 	for s in game.structures:
 		if s.alive and s.team != hero.team and s.kind == Unit.Kind.TOWER and s.edge_distance(hero) < s.attack_range + 260.0:
 			_tower_ring.visible = true
-			_tower_ring.position = LaneMap.to_world(s.pos, 0.055)
+			_tower_ring.position = Arena.to_world(s.pos, 0.055)
 			_tower_ring.scale = Vector3.ONE * (s.attack_range + s.radius + hero.radius) * 0.01
 			_tower_ring.material_override.set_shader_parameter("energy", 3.0 if s.attack_target == hero else 1.0)

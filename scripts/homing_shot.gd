@@ -45,4 +45,10 @@ func render() -> void:
 		return
 	var p := prev.lerp(pos, Engine.get_physics_interpolation_fraction())
 	var h := lerpf(target.height * 0.5, from_height, clampf(p.distance_to(target.pos) / 600.0, 0.0, 1.0))
-	node.position = LaneMap.to_world(p, h)
+	node.position = Arena.to_world(p, h)
+	var d := target.pos - p
+	node.rotation.y = atan2(-d.x, -d.y)
+
+
+func place() -> Vector2:
+	return pos

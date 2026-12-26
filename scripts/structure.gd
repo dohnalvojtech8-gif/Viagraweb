@@ -2,7 +2,9 @@ class_name Structure
 extends Unit
 ## Věž nebo jádro. Zranit jde, až když padly stavby před ní.
 
-var guards: Array[Structure] = []
+var guards: Array[Structure] = []       ## musí padnout všechny
+var any_guard: Array[Structure] = []    ## stačí, když padne jedna
+var lane := ""
 var tier := 0
 var focus: Hero                ## hrdina, který poblíž zranil našeho hrdinu
 var ramp := 0.0
@@ -39,6 +41,8 @@ func tick(delta: float) -> void:
 	for g in guards:
 		if g.alive:
 			invulnerable = true
+	if not any_guard.is_empty():
+		invulnerable = invulnerable or any_guard.all(func(g: Structure) -> bool: return g.alive)
 	super(delta)
 	if kind == Kind.CORE:
 		return
@@ -62,7 +66,7 @@ func _choose_target() -> void:
 	attack_target = null
 	var best := INF
 	for u in game.units:
-		if u.team == team or u.is_structure() or not _valid(u):
+		if u.team == team or u.kind == Kind.MONSTER or u.is_structure() or not _valid(u):
 			continue
 		var score := edge_distance(u) + (5000.0 if u.kind == Kind.HERO else 0.0)
 		if score < best:

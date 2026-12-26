@@ -43,3 +43,7 @@ func tick(delta: float) -> void:
 			game.deal(caster, u, amount / a["ticks"], "W")
 	if active >= a["duration"]:
 		done = true
+
+
+func place() -> Vector2:
+	return center

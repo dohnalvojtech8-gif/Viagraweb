@@ -20,6 +20,11 @@ func render() -> void:
 	pass
 
 
+## Kde právě je, kvůli viditelnosti v mlze.
+func place() -> Vector2:
+	return Vector2.ZERO
+
+
 func cleanup() -> void:
 	if node:
 		node.queue_free()
