@@ -66,12 +66,21 @@ func host_lan(player_name: String) -> String:
 	var peer := ENetMultiplayerPeer.new()
 	if peer.create_server(PORT, 9) != OK:
 		return "Hru se nepodařilo založit, nejspíš už na tomhle počítači jedna běží."
-	var address := ""
-	for a in IP.get_local_addresses():
-		if a.begins_with("192.168.") or a.begins_with("10.") or (a.begins_with("172.") and address == ""):
-			address = a
-	open_room(peer, player_name, "lan", address if address != "" else "127.0.0.1")
+	open_room(peer, player_name, "lan", " nebo ".join(_addresses()))
 	return ""
+
+
+## Adresy počítače v místní síti. Může jich být víc, třeba kabel a wifi zároveň.
+func _addresses() -> PackedStringArray:
+	var out := PackedStringArray()
+	for a in IP.get_local_addresses():
+		var near := a.begins_with("192.168.") or a.begins_with("10.") or (a.begins_with("172.") and int(a.get_slice(".", 1)) in range(16, 32))
+		# 192.168.56 používají programy pro virtuální počítače, zvenku se tam nikdo nedostane.
+		if near and not a.begins_with("192.168.56.") and out.size() < 3:
+			out.append(a)
+	if out.is_empty():
+		out.append("127.0.0.1")
+	return out
 
 
 func join_lan(player_name: String, address: String) -> String:
