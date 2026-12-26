@@ -90,6 +90,9 @@ func _choose_foe() -> void:
 		if h.team == hero.team or not h.can_be_hit() or not game.sees(hero.team, h):
 			continue
 		var d := h.pos.distance_to(hero.pos) + 500.0 * h.hp / h.max_hp
+		# Tým se soustředí na toho, koho už někdo zraňuje.
+		if not solo and h.hurt_by.keys().any(func(m: Hero) -> bool: return m != hero and game.time - h.hurt_by[m] < 1.5):
+			d -= 400.0
 		if d < best:
 			best = d
 			foe = h
@@ -159,9 +162,11 @@ func _decide() -> void:
 		return
 	if _pick_coin():
 		return
+	if not solo and _help_mate():
+		return
 	if not solo and plan.joins(hero.role) and _team_goal():
 		return
-	if hero.role == "Jungler" and (solo or plan.goal != TeamPlan.Goal.GROUP) and _jungle_work():
+	if hero.role == "Jungler" and (solo or plan.goal != TeamPlan.Goal.GROUP or not (plan.push or game.time > 1500.0)) and _jungle_work():
 		return
 	if skills.idle():
 		return
@@ -223,6 +228,39 @@ func _pick_coin() -> bool:
 
 
 # --- Týmové cíle ---
+
+## Síla hrdinů týmu poblíž místa, i s tímhle hrdinou. Zraněný se počítá méně.
+func _force(team: int, at: Vector2, r: float) -> float:
+	var sum := 0.0
+	for h in game.heroes:
+		if h.team == team and h.alive and (h == hero or (h.pos.distance_to(at) < r and game.sees(hero.team, h))):
+			sum += strength(h) * (0.3 + 0.7 * h.hp / h.max_hp)
+	return sum
+
+
+## Přidá se ke spoluhráči, který poblíž bojuje, když spolu nebudou v menšině.
+func _help_mate() -> bool:
+	if hero.hp < hero.max_hp * 0.55:
+		return false
+	for m in game.heroes:
+		if m == hero or m.team != hero.team or not m.alive or game.time - m.hurt_time > 1.5:
+			continue
+		if m.pos.distance_to(hero.pos) > (2800.0 if hero.role in ["Jungler", "Support", "Midlaner"] else 1800.0):
+			continue
+		for u: Hero in m.hurt_by:
+			if game.time - m.hurt_by[u] > 1.5 or not u.can_be_hit() or not game.sees(hero.team, u) or not safe_at(u.pos):
+				continue
+			if _force(hero.team, u.pos, 1300.0) < _force(1 - hero.team, u.pos, 1300.0):
+				continue
+			foe = u
+			if hero.pos.distance_to(u.pos) < 900.0:
+				_commit = maxf(_commit, 2.5)
+				_fight()
+			else:
+				hero.order_move(u.pos)
+			return true
+	return false
+
 
 func _team_goal() -> bool:
 	var j := game.jungle

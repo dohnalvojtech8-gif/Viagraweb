@@ -56,6 +56,8 @@ var _dash_time := 0.0
 var _dash_end: Callable
 var _dash_step: Callable
 
+var net_places: Array = []      ## online: [čas, poloha, natočení] od hostitele
+var net_seen := -1.0            ## online: čas poslední zprávy o jednotce
 var seen := [true, true]        ## který tým jednotku právě vidí, počítá Game
 var _path := PackedVector2Array()
 var _path_goal := Vector2.INF

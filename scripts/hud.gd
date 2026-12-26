@@ -468,7 +468,7 @@ func _draw_slot(s: String) -> void:
 	var learned: bool = hero.ranks[s] > 0
 	var ready: bool = learned and hero.cooldowns[s] <= 0.0
 	var color: Color = hero.kit.color(s)
-	var again := learned and hero.kit.recast(s)
+	var again := learned and hero.recast(s)
 	ready = ready or again
 	draw_rect(r, color.darkened(0.78))
 	var pic := Art.skill(hero.hero_id, s)
@@ -517,7 +517,7 @@ const NUMBERS := [
 ## Čísla schopnosti na současném stupni. Poškození už počítá s předměty.
 func _tip_numbers(s: String) -> String:
 	if s == "P":
-		return hero.kit.passive_text()
+		return hero.passive_text()
 	var skill := hero.skill(s)
 	var out: Array[String] = []
 	for n: Array in NUMBERS:

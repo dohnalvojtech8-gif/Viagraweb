@@ -11,6 +11,21 @@ var node: Node3D
 var look := {}
 
 
+## Složí střelu nebo plochu z toho, co o ní poslal hostitel. Nezraňuje, jen je vidět.
+static func rebuild(c: Unit, l: Dictionary, m: Dictionary) -> Spell:
+	if m.has("speed"):
+		return LineShot.new(c, m["at"], m["dir"], {"speed": m["speed"], "width": 0.0, "range": m["reach"]}, l, Callable())
+	var radius: float = l.get("radius", 100.0)
+	if m.has("wall"):
+		return Barrier.new(c, m["at"], m["dir"], radius, m["life"], m["wall"] > 0.0, l)
+	if m.has("follow"):
+		var z := Zone.new(c, m["at"], radius, l)
+		z.duration = m["life"]
+		z.follow = c.game.by_id.get(m["follow"])
+		return z
+	return Trap.new(c, m["at"], radius, m["life"], l, Callable())
+
+
 func start() -> void:
 	node = game.fx.spell_node(look, motion(), caster)
 

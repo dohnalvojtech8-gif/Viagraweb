@@ -36,6 +36,8 @@ func _ready() -> void:
 			_find_fight(int(a.trim_prefix("--find=")))
 		elif a.begins_with("--video="):
 			_video(int(a.trim_prefix("--video=")))
+		elif a == "--net-host" or a == "--net-join":
+			add_child(load("res://dev/test_net.gd").new())
 		elif a == "--input":
 			_input_check()
 		elif a.begins_with("--effects="):
@@ -651,7 +653,7 @@ func _input_shop(a: Hero) -> void:
 func _effects(dir: String) -> void:
 	await get_tree().process_frame
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-	DisplayServer.window_set_size(Vector2i(960, 540))
+	DisplayServer.window_set_size(Vector2i(640, 360))
 	var part := int(OS.get_environment("PART"))
 	var who := MatchSetup.fresh()
 	for i in 5:

@@ -4,6 +4,7 @@ extends Control
 
 signal play
 signal resume
+signal enter
 signal restart
 signal leave
 
@@ -116,21 +117,85 @@ func show_start() -> void:
 	_text("Znič rudé věže a za nimi rudé jádro.", 22, Color(0.85, 0.84, 0.92))
 	_controls()
 	_button("Vybrat hrdinu", func() -> void: play.emit(), true)
+	_button("Hrát online", show_online)
 	_button("Konec", get_tree().quit)
 
 
-func show_loading() -> void:
+## Založení hry pro ostatní, nebo připojení k někomu.
+func show_online(note := "") -> void:
 	_open(true)
-	_text("Připravuju bojiště…", 48, Color(0.96, 0.92, 1.0), true)
+	_text("Hrát online", 72, Color(0.96, 0.92, 1.0), true)
+	if note != "":
+		_text(note, 24, Color(1.0, 0.65, 0.5))
+	_text("Tvoje jméno", 22, Color(1.0, 0.85, 0.55))
+	var called := _field(_name(), "Jak ti mají říkat", Net.NAME_LENGTH)
+	_button("Založit hru", func() -> void:
+		_remember(called.text)
+		var trouble: String = Net.host_lan(called.text)
+		if trouble != "":
+			show_online(trouble)
+		else:
+			enter.emit(), true)
+	_text("Kód od toho, kdo hru založil", 22, Color(1.0, 0.85, 0.55))
+	var address := _field("", "Například 192.168.0.12", 64)
+	_button("Připojit se", func() -> void:
+		_remember(called.text)
+		if address.text.strip_edges() == "":
+			show_online("Napiš kód, který ti řekl hostitel.")
+			return
+		var trouble: String = Net.join_lan(called.text, address.text)
+		if trouble != "":
+			show_online(trouble)
+		else:
+			show_loading("Připojuju…")
+			_button("Zrušit", func() -> void:
+				Net.stop()
+				show_online()))
+	_button("Zpět", func() -> void:
+		Net.stop()
+		show_start())
+
+
+func _field(text: String, hint: String, length: int) -> LineEdit:
+	var e := LineEdit.new()
+	e.text = text
+	e.placeholder_text = hint
+	e.max_length = length
+	e.custom_minimum_size = Vector2(420, 54)
+	e.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	e.add_theme_font_size_override("font_size", 24)
+	_box.add_child(e)
+	return e
+
+
+static func _name() -> String:
+	var f := ConfigFile.new()
+	f.load("user://hrac.cfg")
+	return f.get_value("hrac", "jmeno", "")
+
+
+static func _remember(text: String) -> void:
+	var f := ConfigFile.new()
+	f.load("user://hrac.cfg")
+	f.set_value("hrac", "jmeno", Net.clean_name(text))
+	f.save("user://hrac.cfg")
+
+
+func show_loading(text := "Připravuju bojiště…") -> void:
+	_open(true)
+	_text(text, 48, Color(0.96, 0.92, 1.0), true)
 
 
 func show_pause() -> void:
 	_open(false)
-	_text("Pauza", 72, Color(0.96, 0.92, 1.0), true)
+	_text("Nabídka" if Net.online() else "Pauza", 72, Color(0.96, 0.92, 1.0), true)
+	if Net.online():
+		_text("Zápas běží dál. Když odejdeš, hraje za tebe počítač." if Net.guesting() else "Zápas běží dál. Když odejdeš, skončí všem.", 24, Color(1.0, 0.8, 0.5))
 	_controls()
 	_button("Pokračovat", func() -> void: resume.emit(), true)
-	_button("Začít znovu", func() -> void: restart.emit())
-	_button("Do nabídky", func() -> void: leave.emit())
+	if not Net.online():
+		_button("Začít znovu", func() -> void: restart.emit())
+	_button("Odejít ze zápasu" if Net.online() else "Do nabídky", func() -> void: leave.emit())
 	_button("Konec", get_tree().quit)
 
 
@@ -139,6 +204,9 @@ func show_end(won: bool, h: Hero, time: float) -> void:
 	_text("Vítězství" if won else "Porážka", 96, Color(0.55, 0.85, 1.0) if won else Color(1.0, 0.45, 0.42), true)
 	_text("Čas %d:%02d     Úroveň %d" % [int(time) / 60, int(time) % 60, h.level], 26, Color(0.9, 0.88, 0.96))
 	_text("Zabití %d     Smrti %d     Asistence %d     Zabité miniony %d     Zlato %d" % [h.kills, h.deaths, h.assists, h.minion_kills, roundi(h.gold)], 26, Color(0.9, 0.88, 0.96))
-	_button("Hrát znovu", func() -> void: restart.emit(), true)
-	_button("Vybrat jiného hrdinu", func() -> void: leave.emit())
+	if Net.online():
+		_button("Zpět do místnosti", func() -> void: leave.emit(), true)
+	else:
+		_button("Hrát znovu", func() -> void: restart.emit(), true)
+		_button("Vybrat jiného hrdinu", func() -> void: leave.emit())
 	_button("Konec", get_tree().quit)

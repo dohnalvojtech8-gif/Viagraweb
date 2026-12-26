@@ -5,6 +5,7 @@ enum Open { MENU, SELECT, MATCH }
 
 static var next := Open.MENU         ## co se má ukázat po novém načtení scény
 static var who: MatchSetup
+static var note := ""                ## zpráva, kterou má nabídka ukázat po načtení
 
 var game: Game
 var camera: CameraRig
@@ -27,17 +28,47 @@ func _ready() -> void:
 	open()
 
 
+## Hostitel spustil zápas. Scéna se načte znovu, ať byl hráč kdekoli.
+func _on_match_begins() -> void:
+	_reload(Open.MATCH)
+
+
+func _on_closed(reason: String) -> void:
+	if reason == "":
+		return
+	if game != null:
+		note = reason
+		_reload(Open.MENU)
+	else:
+		select.visible = false
+		menu.show_online(reason)
+
+
+func _on_joined() -> void:
+	if game == null and not select.visible:
+		menu.visible = false
+		select.visible = true
+
+
 ## Nabídka a výběr hrdiny. Bojiště se staví, až když je jasné, kdo hraje.
 func open() -> void:
 	if who == null:
 		who = MatchSetup.fresh()
+	Net.match_begins.connect(_on_match_begins)
+	Net.closed.connect(_on_closed)
+	Net.joined.connect(_on_joined)
 	_over.layer = 5
 	add_child(_over)
 	select = HeroSelect.new()
 	select.match_ = who
 	select.visible = false
-	select.confirmed.connect(launch)
+	select.confirmed.connect(func() -> void:
+		if Net.hosting():
+			Net.begin()
+		else:
+			launch())
 	select.back.connect(func() -> void:
+		Net.stop()
 		select.visible = false
 		menu.show_start())
 	_over.add_child(select)
@@ -45,12 +76,23 @@ func open() -> void:
 	menu.play.connect(func() -> void:
 		menu.visible = false
 		select.visible = true)
+	menu.enter.connect(func() -> void:
+		menu.visible = false
+		select.visible = true)
 	menu.resume.connect(_resume)
 	menu.restart.connect(_reload.bind(Open.MATCH))
-	menu.leave.connect(_reload.bind(Open.SELECT))
+	menu.leave.connect(func() -> void:
+		if Net.online() and game != null and game.running:
+			Net.stop()
+		_reload(Open.SELECT))
 	_over.add_child(menu)
 	match next:
-		Open.MENU: menu.show_start()
+		Open.MENU:
+			if note != "":
+				menu.show_online(note)
+				note = ""
+			else:
+				menu.show_start()
 		Open.SELECT:
 			menu.visible = false
 			select.visible = true
@@ -66,7 +108,12 @@ func launch() -> void:
 	build()
 	game.fx.warm_up(game.player.pos)
 	await get_tree().create_timer(0.8).timeout
-	start()
+	if Net.online():
+		menu.show_loading("Čeká se na ostatní hráče…")
+		Net.everyone_ready.connect(start, CONNECT_ONE_SHOT)
+		Net.attach(game)
+	else:
+		start()
 
 
 func build() -> void:
@@ -87,11 +134,12 @@ func build() -> void:
 	game.player = mine
 	fog.game = game
 	world.watch(game)
-	for h in game.heroes:
-		if h != mine:
-			var bot := Bot.new(game, h, randi())
-			bot.skill = 0.5
-			game.controllers.append(bot)
+	if not Net.guesting():
+		for i in 10:
+			if who.slots[i]["who"] == MatchSetup.Who.BOT:
+				var bot := Bot.new(game, game.hero_of(MatchSetup.team_of(i), MatchSetup.role_of(i)), randi())
+				bot.skill = 0.5
+				game.controllers.append(bot)
 	game.match_over.connect(_on_match_over)
 
 	camera = CameraRig.new()
@@ -150,8 +198,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		hud.shop.toggle()
 	elif get_tree().paused:
 		_resume()
+	elif menu.visible and game.running:
+		_resume()
 	elif game.running:
-		get_tree().paused = true
+		# Online zápas běží dál, i když má hráč otevřenou nabídku.
+		get_tree().paused = not Net.online()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		menu.show_pause()
 

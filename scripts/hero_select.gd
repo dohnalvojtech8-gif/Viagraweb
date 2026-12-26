@@ -37,41 +37,49 @@ func mine() -> Dictionary:
 # --- Akce ---
 
 func pick(id: String) -> void:
-	if match_.taken(id, match_.me) and _human_has(id):
-		return
-	# Počítač ustoupí a vybere si jiného hrdinu.
-	for i in 10:
-		if i != match_.me and MatchSetup.team_of(i) == MatchSetup.team_of(match_.me) and match_.slots[i]["hero"] == id:
-			match_.slots[i]["hero"] = ""
-	# Hrdina jde na svou obvyklou pozici, pokud si hráč pozici nevybral sám.
-	mine()["hero"] = id
+	if Net.guesting():
+		Net.wish("hero", id)
+	else:
+		match_.pick(match_.me, id)
+		Net.share()
 
 
-func _human_has(id: String) -> bool:
-	for i in 10:
-		if i != match_.me and MatchSetup.team_of(i) == MatchSetup.team_of(match_.me) and match_.slots[i]["who"] == MatchSetup.Who.HUMAN and match_.slots[i]["hero"] == id:
-			return true
-	return false
+func pick_extra(id: String) -> void:
+	if Net.guesting():
+		Net.wish("extra", id)
+	else:
+		match_.pick_extra(match_.me, id)
+		Net.share()
 
 
 func go_to(i: int) -> void:
-	if match_.slots[i]["who"] != MatchSetup.Who.HUMAN:
+	if match_.slots[i]["who"] == MatchSetup.Who.HUMAN:
+		return
+	if Net.guesting():
+		Net.wish("place", i)
+	else:
 		match_.move(match_.me, i)
+		Net.share()
 
 
+## Kdo hraje na volných místech, určuje jen ten, kdo hru založil.
 func toggle(i: int) -> void:
 	var s := match_.slots[i]
-	if s["who"] != MatchSetup.Who.HUMAN:
+	if s["who"] != MatchSetup.Who.HUMAN and not Net.guesting():
 		s["who"] = MatchSetup.Who.EMPTY if s["who"] == MatchSetup.Who.BOT else MatchSetup.Who.BOT
 		s["hero"] = ""
+		Net.share()
 
 
 func fill_team(team: int) -> void:
+	if Net.guesting():
+		return
 	var who := MatchSetup.Who.EMPTY if match_.count(MatchSetup.Who.BOT, team) > 0 else MatchSetup.Who.BOT
 	for i in 10:
 		if MatchSetup.team_of(i) == team and match_.slots[i]["who"] != MatchSetup.Who.HUMAN:
 			match_.slots[i]["who"] = who
 			match_.slots[i]["hero"] = ""
+	Net.share()
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -122,9 +130,18 @@ func _draw() -> void:
 	_draw_extras(Rect2(34.0 + SIDE + 30.0, size.y - 104.0, 0, 0))
 	var y := size.y - 92.0
 	var go := Rect2(size.x - 34 - SIDE, y, SIDE, 66)
-	var over := _on(go, "go", func() -> void: confirmed.emit())
-	_box(go, Color(0.36, 0.18, 0.62).lightened(0.12 if over else 0.0), GOLD, 2.0)
-	_text("Do boje", go.get_center() + Vector2(0, 11), 32, Color.WHITE, 0, title_font)
+	var over := false
+	if Net.guesting():
+		_box(go, CELL, Color(GOLD, 0.5))
+		_text("Zápas spustí hostitel", go.get_center() + Vector2(0, 8), 22, DIM, 0)
+	else:
+		over = _on(go, "go", func() -> void: confirmed.emit())
+		_box(go, Color(0.36, 0.18, 0.62).lightened(0.12 if over else 0.0), GOLD, 2.0)
+		_text("Do boje", go.get_center() + Vector2(0, 11), 32, Color.WHITE, 0, title_font)
+	if Net.hosting():
+		_text("Kód pro ostatní: " + Net.code, Vector2(size.x - 34, 62), 26, Color(1.0, 0.88, 0.62), 1)
+	if Net.online():
+		_text("Lidí v místnosti: %d" % match_.count(MatchSetup.Who.HUMAN), Vector2(34, 62), 22, Color(0.55, 1.0, 0.65))
 	var out := Rect2(34, y + 8, 180, 50)
 	over = _on(out, "back", func() -> void: back.emit())
 	_box(out, CELL.lightened(0.1 if over else 0.0), Color(GOLD, 0.5))
@@ -154,14 +171,18 @@ func _draw_team(team: int, x: float) -> void:
 		if s["who"] == MatchSetup.Who.HUMAN:
 			_text(HeroData.of(s["hero"])["name"] if s["hero"] != "" else "vybírá…", Vector2(tx, r.position.y + 84), 18, DIM)
 			continue
-		var a := Rect2(tx, r.end.y - 50, 104, 36)
-		var over := _on(a, "slot_%d" % i, toggle.bind(i))
-		_box(a, CELL.lightened(0.16 if over else 0.06), Color(GOLD, 0.45))
-		_text("Vynechat" if s["who"] == MatchSetup.Who.BOT else "Počítač", a.get_center() + Vector2(0, 6), 16, Color.WHITE, 0)
+		var over := false
+		if not Net.guesting():
+			var a := Rect2(tx, r.end.y - 50, 104, 36)
+			over = _on(a, "slot_%d" % i, toggle.bind(i))
+			_box(a, CELL.lightened(0.16 if over else 0.06), Color(GOLD, 0.45))
+			_text("Vynechat" if s["who"] == MatchSetup.Who.BOT else "Počítač", a.get_center() + Vector2(0, 6), 16, Color.WHITE, 0)
 		var b := Rect2(tx + 112, r.end.y - 50, 118, 36)
 		over = _on(b, "go_%d" % i, go_to.bind(i))
 		_box(b, CELL.lightened(0.16 if over else 0.06), Color(GOLD, 0.45))
 		_text("Hrát tady", b.get_center() + Vector2(0, 6), 16, Color.WHITE, 0)
+	if Net.guesting():
+		return
 	var all := Rect2(x + SIDE - 214, 90, 214, 36)
 	var hot := _on(all, "team_%d" % team, fill_team.bind(team))
 	_box(all, CELL.lightened(0.12 if hot else 0.03), Color(GOLD, 0.45))
@@ -212,22 +233,9 @@ func _draw_hero(r: Rect2) -> void:
 	draw_multiline_string(_font, Vector2(tx, r.end.y - 58), d[_tip_slot]["text"], HORIZONTAL_ALIGNMENT_LEFT, r.end.x - tx - 24, 17, 3, Color(0.93, 0.92, 0.98))
 
 
-## Výběr dvou doplňkových schopností. Kliknutí nahradí tu, která je vybraná déle.
-func pick_extra(id: String) -> void:
-	var two: Array = mine()["extras"]
-	if two.size() != 2:
-		two = Extras.FOR_ROLE[MatchSetup.role_of(match_.me)].duplicate()
-	if id in two:
-		two.reverse()
-	else:
-		two = [two[1], id]
-	mine()["extras"] = two
-
-
+## Osm doplňkových schopností, dvě vybrané mají zlatý okraj a písmeno.
 func _draw_extras(r: Rect2) -> void:
-	var two: Array = mine()["extras"]
-	if two.size() != 2:
-		two = Extras.FOR_ROLE[MatchSetup.role_of(match_.me)]
+	var two := match_.extras_of(match_.me)
 	var x := r.position.x + 6
 	_text("Na D a F", Vector2(x, r.position.y + 26), 18, Color(1.0, 0.88, 0.62))
 	var seen := ""
@@ -264,7 +272,7 @@ func _draw_grid(r: Rect2) -> void:
 			var id: String = HeroData.BY_ROLE[role][row]
 			var cell := Rect2(r.position.x + col * w + 6, r.position.y + 36 + row * (side + 12.0), w - 12, side + 4)
 			var chosen: bool = mine()["hero"] == id
-			var blocked := _human_has(id)
+			var blocked := match_.held(match_.me, id)
 			var over := _on(cell, "hero_" + id, pick.bind(id))
 			_box(cell, Color(0.2, 0.13, 0.32) if chosen else CELL.lightened(0.09 if over else 0.0), GOLD if chosen else Color(GOLD, 0.28), 2.5 if chosen else 1.0)
 			var face := Rect2(cell.position + Vector2(5, 5), Vector2(side - 6, side - 6))

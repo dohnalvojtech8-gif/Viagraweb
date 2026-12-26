@@ -31,14 +31,48 @@ func move(from: int, to: int) -> void:
 	var a := slots[from]
 	slots[from] = slots[to]
 	slots[to] = a
-	if slots[from]["who"] == Who.HUMAN:
-		pass
-	else:
+	if slots[from]["who"] != Who.HUMAN:
 		slots[from]["hero"] = ""
+	# V novém týmu může stejného hrdinu už mít někdo jiný.
+	if slots[to]["hero"] != "" and not pick(to, slots[to]["hero"]):
+		slots[to]["hero"] = ""
 	if me == from:
 		me = to
 	elif me == to:
 		me = from
+
+
+## Hráč na místě i si vybere hrdinu. Počítač ze stejného týmu ustoupí, člověk ne.
+func pick(i: int, hero_id: String) -> bool:
+	if held(i, hero_id):
+		return false
+	for j in 10:
+		if j != i and team_of(j) == team_of(i) and slots[j]["hero"] == hero_id:
+			slots[j]["hero"] = ""
+	slots[i]["hero"] = hero_id
+	return true
+
+
+## Má hrdinu jiný člověk z týmu?
+func held(i: int, hero_id: String) -> bool:
+	for j in 10:
+		if j != i and team_of(j) == team_of(i) and slots[j]["who"] == Who.HUMAN and slots[j]["hero"] == hero_id:
+			return true
+	return false
+
+
+## Vybere doplňkovou schopnost. Nahradí tu, která je vybraná déle, kliknutí na vybranou je prohodí.
+func pick_extra(i: int, id: String) -> void:
+	var two: Array = extras_of(i).duplicate()
+	if id in two:
+		two.reverse()
+	else:
+		two = [two[1], id]
+	slots[i]["extras"] = two
+
+
+func extras_of(i: int) -> Array:
+	return slots[i]["extras"] if slots[i]["extras"].size() == 2 else Extras.FOR_ROLE[role_of(i)]
 
 
 ## Má hrdinu už někdo jiný ze stejného týmu?

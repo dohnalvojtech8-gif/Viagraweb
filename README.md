@@ -1,6 +1,6 @@
 # 5v5
 
-MOBA pro Windows v enginu [Godot 4.8](https://godotengine.org). Celá mapa pěti na pět: tři linie, džungle, řeka s výtryskem a Lekronem. Hraješ za Dark Horna na střední linii, ostatních devět hráčů řídí počítač a zatím mají taky Dark Horna. Grafika je dočasná, z jednoduchých tvarů.
+MOBA pro Windows v enginu [Godot 4.8](https://godotengine.org). Celá mapa pěti na pět: tři linie, džungle, řeka s výtryskem a Lekronem. Patnáct hrdinů, obchod s předměty a výběr hrdiny před zápasem. Každé z deseti míst může hrát člověk nebo počítač, nebo zůstat prázdné. Postavy jsou zatím z jednoduchých tvarů.
 
 ## Otevření projektu
 
@@ -14,10 +14,14 @@ Stáhni Godot 4.8 (standardní verze), v něm zvol Import a vyber `project.godot
 | `scripts/game.gd` | průběh zápasu, vlny minionů, poškození a odměny |
 | `scripts/arena.gd`, `scripts/nav.gd` | tvar mapy, místa věží a táborů, hledání cesty |
 | `scripts/jungle.gd`, `scripts/monster.gd` | tábory, poutníci, výtrysk a Lekron |
-| `scripts/hero.gd`, `scripts/dark_horn.gd` | hrdina a schopnosti Dark Horna |
-| `scripts/bot.gd`, `scripts/team_plan.gd` | hráči řízení počítačem a jejich společný záměr |
+| `scripts/hero.gd` | hrdina: úrovně, předměty, sesílání |
+| `scripts/hero_data.gd`, `scripts/kits/` | čísla a schopnosti všech hrdinů |
+| `scripts/items.gd`, `scripts/shop.gd` | předměty a okno obchodu |
+| `scripts/extras.gd` | osm schopností na D a F |
+| `scripts/match_setup.gd`, `scripts/hero_select.gd` | obsazení zápasu a výběr hrdiny |
+| `scripts/bot.gd`, `scripts/bot_skills.gd`, `scripts/bot_shop.gd`, `scripts/team_plan.gd` | hráči řízení počítačem a jejich společný záměr |
 | `scripts/player.gd`, `scripts/camera_rig.gd` | ovládání a kamera |
-| `scripts/models.gd`, `scripts/fx.gd`, `scripts/world.gd` | dočasné modely, efekty a prostředí |
+| `scripts/models.gd`, `scripts/hero_models.gd`, `scripts/hero_pose.gd`, `scripts/fx.gd`, `scripts/world.gd` | dočasné modely, efekty a prostředí |
 | `dev/` | zkoušky, do hry ke stažení se nedostanou |
 
 ## Zkoušky a sestavení
@@ -25,7 +29,11 @@ Stáhni Godot 4.8 (standardní verze), v něm zvol Import a vyber `project.godot
 ```sh
 godot --headless --path . --import
 godot --headless --path . -- --dev --check     # pravidla a schválená čísla
-godot --headless --path . -- --dev --sim=1     # celý zápas pěti botů proti pěti
+godot --headless --path . -- --dev --kits      # každá schopnost a každý předmět
+godot --headless --path . -- --dev --sim=1     # celý zápas počítače, SOLO=1: rudí hrají každý sám
+godot --headless --path . -- --dev --duels     # souboje jeden na jednoho
+PART=0 godot --path . -- --dev --effects=/tmp/fx  # efekty všech schopností, PART 0 až 2
+python3 dev/ikony/schopnosti.py                # obrázky schopností, potřebuje Chromium
 godot --path . -- --dev --input                # myš a klávesy, potřebuje okno
 godot --headless --path . -- --dev --bake      # po změně tvaru mapy, pak znovu --import
 mkdir -p build/5v5

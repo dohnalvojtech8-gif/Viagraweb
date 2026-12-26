@@ -52,6 +52,15 @@ var attack_taken := 0.0         ## kolik ho zranily útoky a kolik schopnosti, k
 var ability_taken := 0.0
 var loan := 0.0                      ## Půjčka: kolik vyléčí štít, který vydržel
 
+# Jen online, u připojeného hráče: hotové hodnoty od hostitele.
+var swings := 0                      ## kolikrát zaútočil, kvůli pohybu ruky
+var net_speed := 300.0
+var net_rate := 0.0
+var net_armor := 0.0
+var net_resist := 0.0
+var net_again := 0                   ## které schopnosti jdou stisknout podruhé
+var net_passive := ""
+
 var has_dest := false
 var dest := Vector2.ZERO
 var cast_left := 0.0
@@ -81,6 +90,8 @@ func configure(new_id: String) -> void:
 
 ## Přepočítá hodnoty po nové úrovni nebo koupi. Přibylé životy se rovnou doplní.
 func refresh_stats() -> void:
+	if game.remote:
+		return
 	var before := max_hp
 	var up := level - 1
 	max_hp = data["hp"] + data["hp_level"] * up + Items.sum(items, "hp")
@@ -104,6 +115,8 @@ func passive_value() -> float:
 
 
 func speed() -> float:
+	if game.remote:
+		return net_speed
 	var k := 1.0 + boost("speed") + Items.sum(items, "move") + kit.speed_bonus()
 	if game.has_aura(self, "guard"):
 		k += Items.AURA_MOVE
@@ -111,6 +124,8 @@ func speed() -> float:
 
 
 func attack_rate() -> float:
+	if game.remote:
+		return net_rate
 	return super() + Items.sum(items, "rate") + kit.rate_bonus()
 
 
@@ -118,15 +133,28 @@ func in_attack_range(other: Unit) -> bool:
 	return edge_distance(other) <= attack_range + kit.range_bonus()
 
 
+## Jde schopnost stisknout podruhé, i když se obnovuje?
+func recast(slot: String) -> bool:
+	return net_again & (1 << SLOTS.find(slot)) != 0 if game.remote else kit.recast(slot)
+
+
+func passive_text() -> String:
+	return net_passive if game.remote else kit.passive_text()
+
+
 func reach() -> float:
 	return attack_range + kit.range_bonus()
 
 
 func armor() -> float:
+	if game.remote:
+		return net_armor
 	return Items.sum(items, "armor") + (Items.AURA_GUARD if game.has_aura(self, "guard") else 0.0)
 
 
 func resist() -> float:
+	if game.remote:
+		return net_resist
 	return Items.sum(items, "resist") + (Items.AURA_GUARD if game.has_aura(self, "guard") else 0.0)
 
 
@@ -151,16 +179,19 @@ func order_move(p: Vector2) -> void:
 		cancel_windup()
 	dest = game.resolve_position(p, radius)
 	has_dest = true
+	_tell("move", [p])
 
 
 func order_attack(u: Unit) -> void:
 	recall_left = 0.0
 	if attack_target == u:
+		_tell("attack", [u.id])
 		return
 	if windup_target != u:
 		cancel_windup()
 	attack_target = u
 	has_dest = false
+	_tell("attack", [u.id])
 
 
 func order_stop() -> void:
@@ -168,11 +199,21 @@ func order_stop() -> void:
 	attack_target = null
 	has_dest = false
 	cancel_windup()
+	_tell("stop", [])
+
+
+## Připojený hráč o sobě nerozhoduje, rozkaz pošle hostiteli zápasu.
+func _tell(what: String, args: Array) -> void:
+	if game.remote:
+		game.guest.order(what, args)
 
 
 func order_cast(slot: String, p: Vector2) -> bool:
 	if not can_cast(slot) or not kit.has_target(slot, p):
 		return false
+	if game.remote:
+		_tell("cast", [slot, p])
+		return true
 	recall_left = 0.0
 	if cast_left > 0.0 or untargetable or dash_left > 0.0 or stun_left > 0.0:
 		queued_slot = slot
@@ -186,6 +227,9 @@ func order_cast(slot: String, p: Vector2) -> bool:
 func order_extra(i: int, p: Vector2) -> bool:
 	if not alive or extra_cd[i] > 0.0 or untargetable or stun_left > 0.0 or fear_left > 0.0:
 		return false
+	if game.remote:
+		_tell("extra", [i, p])
+		return not Extras.ALL[extras[i]].has("range") or extras[i] == "skok" or Extras.target(extras[i], self, p) != null
 	if not Extras.use(extras[i], self, p):
 		return false
 	recall_left = 0.0
@@ -196,12 +240,15 @@ func order_extra(i: int, p: Vector2) -> bool:
 func order_recall() -> void:
 	if not alive or untargetable or recall_left > 0.0 or stun_left > 0.0:
 		return
+	if game.remote:
+		_tell("recall", [])
+		return
 	order_stop()
 	recall_left = Balance.RECALL_TIME
 
 
 func can_cast(slot: String) -> bool:
-	return alive and ranks[slot] > 0 and (cooldowns[slot] <= 0.0 or kit.recast(slot))
+	return alive and ranks[slot] > 0 and (cooldowns[slot] <= 0.0 or recast(slot))
 
 
 func _begin_cast(slot: String, p: Vector2) -> void:
@@ -231,11 +278,14 @@ func start_cooldown(slot: String) -> void:
 # --- Obchod ---
 
 ## Přání hráče. Online o nich rozhoduje hostitel zápasu, proto jdou přes order.
+## Připojený hráč vidí výsledek hned, za okamžik ho potvrdí nebo opraví zpráva od hostitele.
 func order_buy(id_: String) -> bool:
+	_tell("buy", [id_])
 	return buy(id_)
 
 
 func order_sell(place: int) -> bool:
+	_tell("sell", [place])
 	return sell(place)
 
 
@@ -280,6 +330,9 @@ func sell(place: int) -> bool:
 func use_item(place: int) -> bool:
 	if not alive or place < 0 or place >= items.size() or items[place] != "lektvar" or potion_left > 0.0 or hp >= max_hp:
 		return false
+	if game.remote:
+		_tell("use", [place])
+		return true
 	potions -= 1
 	potion_left = Items.POTION_TIME
 	if potions <= 0:
@@ -306,6 +359,7 @@ func can_rank_up(slot: String) -> bool:
 func rank_up(slot: String) -> bool:
 	if not can_rank_up(slot):
 		return false
+	_tell("rank", [slot])
 	ranks[slot] += 1
 	points -= 1
 	return true
@@ -431,6 +485,7 @@ func _follow_orders(delta: float) -> void:
 func _release_attack(target: Unit) -> void:
 	stealth_left = 0.0
 	kit.attack(target, attack_damage(target))
+	swings += 1
 	if pose:
 		pose.kick()
 

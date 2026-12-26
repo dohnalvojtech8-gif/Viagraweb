@@ -37,6 +37,8 @@ func tick(delta: float) -> void:
 		if not game.remote:
 			var attacker: Unit = caster if is_instance_valid(caster) else null
 			game.strike(attacker, target, amount)
+		elif not game.headless and is_instance_valid(caster) and not caster is Hero:
+			game.fx.spark(target, caster)
 		return
 	pos += d.normalized() * step
 	if not game.remote and is_instance_valid(caster) and not caster.is_structure() and game.screened(prev, pos, caster.team):

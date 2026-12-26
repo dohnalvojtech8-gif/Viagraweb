@@ -15,6 +15,7 @@ var headless := false
 var remote := false                     ## hra běží jinde, tady se jen ukazuje
 var outbox: Array = []                  ## události pro ostatní hráče online
 var hosting := false
+var guest: NetGuest                     ## spojení s hostitelem, když hra běží jinde
 var watching := BLUE                    ## za který tým se díváme
 var by_id := {}
 var _next_id := 1
@@ -170,6 +171,7 @@ func _process(_delta: float) -> void:
 func tick(delta: float) -> void:
 	time += delta
 	if remote:
+		guest.tick(delta)
 		_tick_spells(delta)
 		return
 	_tick_auras(delta)
@@ -213,7 +215,7 @@ func end_spell(s: Spell) -> void:
 	if s is Barrier:
 		barriers.erase(s)
 	if hosting:
-		outbox.append(["end", s.id])
+		outbox.append(["end", s.id, s])
 
 
 # --- Výhled ---
@@ -511,7 +513,7 @@ func add_spell(s: Spell) -> void:
 	if s is Barrier:
 		barriers.append(s)
 	if hosting:
-		outbox.append(["spell", s.id, s.caster.id, s.look, s.motion()])
+		outbox.append(["spell", s.id, s.look, s.motion(), s])
 	if not headless:
 		s.start()
 
@@ -638,6 +640,16 @@ func _show_number(source: Unit, victim: Unit, amount: float, tag: String, crit: 
 	show_number(source, victim, amount, tag, crit)
 
 
+## Zásah, o kterém poslal zprávu hostitel.
+func show_hit(source: Unit, victim: Unit, amount: float, tag: String, crit: bool) -> void:
+	if headless:
+		return
+	victim.flinch(source, amount / victim.max_hp)
+	_shake_for(source, victim, amount, tag)
+	if source == player or victim == player:
+		show_number(source, victim, amount, tag, crit)
+
+
 func show_number(source: Unit, victim: Unit, amount: float, tag: String, crit: bool) -> void:
 	var color := Color(1, 1, 1)
 	if tag in Hero.SLOTS and source is Hero:
@@ -688,7 +700,7 @@ func _kill(source: Unit, victim: Unit) -> void:
 		Unit.Kind.MINION:
 			_reward_minion(hero, victim as Minion)
 			units.erase(victim)
-			_dispose(victim)
+			dispose(victim)
 		Unit.Kind.MONSTER:
 			var m := victim as Monster
 			units.erase(victim)
@@ -696,29 +708,40 @@ func _kill(source: Unit, victim: Unit) -> void:
 				give_gold(hero, m.gold, m)
 				_share_xp(hero.team, m.pos, m.xp)
 			jungle.on_kill(m, hero)
-			_dispose(victim)
+			dispose(victim)
 		Unit.Kind.TOWER:
-			nav.block(victim.pos, victim.radius, false)
-			_map_structures()
 			for h in heroes:
 				if h.team != victim.team:
 					give_gold(h, Balance.TOWER_GOLD, victim)
 					h.gain_xp(Balance.TOWER_XP)
 			units.erase(victim)
-			fx.collapse(victim)
-			if player and victim.pos.distance_to(player.pos) < 2500.0:
-				impact.emit(0.45)
+			fall(victim as Structure)
 			var where: String = {"top": "na horní linii", "mid": "na střední linii", "bot": "na dolní linii", "base": "u jádra"}[(victim as Structure).lane]
 			for team in 2:
 				announce("Padla %s věž %s" % ["naše" if team == victim.team else "soupeřova", where], team_color(1 - victim.team), team)
 		Unit.Kind.CORE:
 			units.erase(victim)
-			fx.collapse(victim)
-			running = false
-			winner = 1 - victim.team
-			match_over.emit(winner)
+			fall(victim as Structure)
+			if hosting:
+				outbox.append(["over", 1 - victim.team])
+			finish(1 - victim.team)
 		Unit.Kind.HERO:
 			_reward_hero_kill(hero, victim as Hero)
+
+
+## Zbořená stavba přestane překážet a rozpadne se.
+func fall(s: Structure) -> void:
+	nav.block(s.pos, s.radius, false)
+	_map_structures()
+	fx.collapse(s)
+	if player and s.pos.distance_to(player.pos) < 2500.0:
+		impact.emit(0.45)
+
+
+func finish(who: int) -> void:
+	running = false
+	winner = who
+	match_over.emit(winner)
 
 
 func team_color(team: int) -> Color:
@@ -845,7 +868,7 @@ func on_respawn(h: Hero) -> void:
 	show_fx("arrive", [h.pos])
 
 
-func _dispose(u: Unit) -> void:
+func dispose(u: Unit) -> void:
 	if headless or not u.visible:
 		u.queue_free()
 	else:
