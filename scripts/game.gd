@@ -21,6 +21,7 @@ var cores: Array[Structure] = [null, null]
 var spells: Array[Spell] = []
 var controllers: Array = []
 var player: Hero
+var first_blood_taken := false
 var fx: Fx
 var _next_wave := Balance.FIRST_WAVE
 var _spawn_queue: Array = []
@@ -318,11 +319,30 @@ func _reward_hero_kill(killer: Hero, victim: Hero) -> void:
 		fx.hero_death(victim)
 	if killer:
 		killer.kills += 1
-		_give_gold(killer, Balance.HERO_KILL_GOLD, victim)
 		killer.gain_xp(Balance.HERO_KILL_XP + Balance.HERO_KILL_XP_PER_LEVEL * victim.level)
 	if player:
 		var mine := victim.team == player.team
 		announcement.emit("Padl jsi" if mine else "Soupeř padl", _team_color(1 - victim.team))
+	if killer:
+		_give_gold(killer, Balance.HERO_KILL_GOLD + _kill_bonus(killer), victim)
+
+
+## Bonus za first blood a za sérii zabití rychle po sobě.
+func _kill_bonus(killer: Hero) -> float:
+	var bonus := 0.0
+	if not first_blood_taken:
+		first_blood_taken = true
+		bonus += Balance.FIRST_BLOOD_GOLD
+		announcement.emit("First blood", _team_color(killer.team))
+	var limit := Balance.PENTA_TIME if killer.streak == 4 else Balance.STREAK_TIME
+	killer.streak = killer.streak + 1 if time - killer.last_kill_time <= limit else 1
+	killer.last_kill_time = time
+	if killer.streak > 1:
+		bonus += Balance.STREAK_GOLD[killer.streak - 1]
+		announcement.emit(["Double kill", "Triple kill", "Quadra kill", "Penta kill"][killer.streak - 2], _team_color(killer.team))
+	if killer.streak == 5:
+		killer.streak = 0
+	return bonus
 
 
 func _give_gold(h: Hero, amount: float, from: Unit) -> void:

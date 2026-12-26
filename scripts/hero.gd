@@ -21,6 +21,8 @@ var minion_kills := 0
 var kills := 0
 var deaths := 0
 var assists := 0
+var streak := 0                ## zabití rychle po sobě
+var last_kill_time := -1000.0
 var respawn_left := 0.0
 
 var has_dest := false

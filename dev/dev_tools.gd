@@ -176,9 +176,22 @@ func _check() -> void:
 	b.hp = 1.0
 	a.gold = 0.0
 	g.deal(a, b, 5.0)
-	_expect("Zabití soupeře", not b.alive and a.kills == 1 and a.gold == 300.0, str(a.gold))
+	_expect("First blood dá 300 + 100", not b.alive and a.kills == 1 and a.gold == 400.0, str(a.gold))
 	_run(g, 8.2)
 	_expect("Soupeř se oživí", b.alive and b.hp == b.max_hp)
+	# Série: druhé až čtvrté zabití do 10 s, páté do 30 s, pak se počítá znovu.
+	a.last_kill_time = g.time
+	var paid := []
+	for wait: float in [9.0, 9.0, 9.0, 29.0, 1.0, 11.0]:
+		g.time += wait
+		b.alive = true
+		b.hp = 1.0
+		a.gold = 0.0
+		g.deal(a, b, 5.0)
+		paid.append(a.gold)
+	_expect("Double až penta kill a nová série", paid == [350.0, 400.0, 450.0, 600.0, 300.0, 300.0], str(paid))
+	b.alive = true
+	b.hp = b.max_hp
 	_place(a, Vector2(1200, 0))
 	a.hp = a.max_hp
 	_run(g, 2.0)
@@ -313,6 +326,11 @@ func _input_check() -> void:
 	await _wait(0.2)
 	_expect("Další Esc pokračuje", not get_tree().paused and g.time > t)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	b.hp = 1.0
+	g.deal(a, b, 5.0)
+	_expect("First blood se ohlásí", main.hud._news.any(func(n: Dictionary) -> bool: return n["text"] == "First blood"))
+	b.respawn_left = 0.0
+	await _wait(0.2)
 	var map: Minimap = main.hud.minimap
 	_place(b, a.pos + Vector2(300, 0))
 	await _wait(0.2)
