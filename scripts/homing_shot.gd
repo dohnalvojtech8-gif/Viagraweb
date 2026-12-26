@@ -1,0 +1,48 @@
+class_name HomingShot
+extends Spell
+## Střela základního útoku, letí za svým cílem.
+
+var target: Unit
+var amount := 0.0
+var speed := 0.0
+var pos := Vector2.ZERO
+var prev := Vector2.ZERO
+var from_height := 1.4
+
+
+func _init(c: Unit, t: Unit, dmg: float) -> void:
+	caster = c
+	target = t
+	amount = dmg
+	speed = c.projectile_speed
+	pos = c.pos
+	prev = pos
+	from_height = c.height * (0.88 if c.is_structure() else 0.55)
+
+
+func start() -> void:
+	node = game.fx.orb(caster)
+
+
+func tick(delta: float) -> void:
+	prev = pos
+	if not is_instance_valid(target) or not target.can_be_hit():
+		done = true
+		return
+	var d := target.pos - pos
+	var step := speed * delta
+	if d.length() <= step + target.radius * 0.5:
+		done = true
+		var attacker: Unit = caster if is_instance_valid(caster) else null
+		game.fx.spark(target, attacker)
+		game.deal(attacker, target, amount)
+		return
+	pos += d.normalized() * step
+
+
+func render() -> void:
+	if node == null or not is_instance_valid(target):
+		return
+	var p := prev.lerp(pos, Engine.get_physics_interpolation_fraction())
+	var h := lerpf(target.height * 0.5, from_height, clampf(p.distance_to(target.pos) / 600.0, 0.0, 1.0))
+	node.position = LaneMap.to_world(p, h)

@@ -1,0 +1,99 @@
+class_name Minion
+extends Unit
+## Minion jde po linii, útočí na nejbližšího soupeře a na chvíli se obrátí proti
+## hrdinovi, který poblíž zraní jeho hrdinu.
+
+const SIGHT := 650.0
+
+var type := "melee"
+var lane_offset := 0.0
+var gold := 0.0
+var xp := 0.0
+var aggro: Hero
+var aggro_left := 0.0
+var _think := 0.0
+var _walk := 0.0
+
+
+func configure(t: String, wave: int, offset: float) -> void:
+	var d: Dictionary = Balance.MINIONS[t]
+	kind = Kind.MINION
+	type = t
+	lane_offset = offset
+	max_hp = d["hp"] * (1.0 + Balance.MINION_HP_PER_WAVE * wave)
+	hp = max_hp
+	damage = d["damage"] * (1.0 + Balance.MINION_DMG_PER_WAVE * wave)
+	attack_period = d["period"]
+	attack_windup = 0.3
+	attack_range = d["range"]
+	radius = d["radius"]
+	gold = d["gold"]
+	xp = d["xp"]
+	base_speed = Balance.MINION_SPEED
+	projectile_speed = 0.0 if t == "melee" else 900.0
+	height = {"melee": 1.25, "caster": 1.35, "siege": 1.6}[t]
+
+
+func provoke(hero: Hero) -> void:
+	aggro = hero
+	aggro_left = 2.0
+	_think = 0.0
+
+
+func tick(delta: float) -> void:
+	super(delta)
+	aggro_left = maxf(0.0, aggro_left - delta)
+	_think -= delta
+	if _think <= 0.0 or attack_target == null or not attack_target.can_be_hit():
+		_think = 0.3
+		_choose_target()
+	if windup_left > 0.0:
+		return
+	if attack_target:
+		if in_attack_range(attack_target):
+			try_attack(attack_target)
+		else:
+			step_towards(attack_target.pos, delta)
+		return
+	var ahead := Vector2(pos.x + LaneMap.dir(team) * 500.0, lane_offset)
+	step_towards(ahead, delta)
+
+
+func _choose_target() -> void:
+	if aggro_left > 0.0 and aggro.can_be_hit() and edge_distance(aggro) < SIGHT:
+		attack_target = aggro
+		return
+	var best: Unit = null
+	var best_score := INF
+	for u in game.units:
+		if u.team == team or not u.can_be_hit():
+			continue
+		var d := edge_distance(u)
+		if d > SIGHT:
+			continue
+		# Přednost mají miniony, potom stavby, hrdinové až nakonec.
+		var score := d
+		if u.is_structure():
+			score += 1000.0
+		elif u.kind == Kind.HERO:
+			score += 2000.0
+		if u == attack_target:
+			score -= 120.0
+		if score < best_score:
+			best_score = score
+			best = u
+	attack_target = best
+
+
+func animate(delta: float) -> void:
+	if model == null:
+		return
+	var moving := pos.distance_squared_to(prev_pos) > 0.5
+	_walk += delta * (11.0 if moving else 0.0)
+	var body: Node3D = model.get_node("Body")
+	body.position.y = absf(sin(_walk)) * 0.07
+	body.rotation.z = sin(_walk) * 0.06
+	var lunge := 0.0
+	if windup_left > 0.0:
+		lunge = 1.0 - windup_left / attack_windup
+	body.rotation.x = lerpf(body.rotation.x, 0.25 * lunge if type != "melee" else -0.45 * lunge, 0.35)

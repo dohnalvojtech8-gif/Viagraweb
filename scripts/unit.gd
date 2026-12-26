@@ -1,0 +1,166 @@
+class_name Unit
+extends Node3D
+## Společný základ pro hrdiny, miniony a stavby.
+
+enum Kind { HERO, MINION, TOWER, CORE }
+
+var game: Game
+var kind := Kind.MINION
+var team := 0
+var pos := Vector2.ZERO
+var prev_pos := Vector2.ZERO
+var facing := Vector2.RIGHT
+var radius := 50.0
+var height := 1.5              ## výška v metrech, kvůli ukazateli životů
+var max_hp := 100.0
+var hp := 100.0
+var damage := 10.0
+var attack_range := 100.0
+var attack_period := 1.0
+var attack_windup := 0.2
+var projectile_speed := 0.0    ## 0 = útok zblízka
+var base_speed := 0.0
+var alive := true
+var invulnerable := false
+var untargetable := false
+
+var attack_target: Unit
+var attack_cd := 0.0
+var windup_left := 0.0
+var windup_target: Unit
+
+var slow_amount := 0.0
+var slow_left := 0.0
+var mark_left := 0.0           ## modrá značka Dark Horna
+var mark_owner: Unit
+
+var last_hero: Hero
+var last_hero_time := -100.0
+var hit_flash := 0.0
+var model: Node3D
+
+
+func setup(g: Game, t: int, at: Vector2) -> void:
+	game = g
+	team = t
+	pos = at
+	prev_pos = at
+	facing = Vector2(LaneMap.dir(t), 0.0)
+	position = LaneMap.to_world(at)
+
+
+func is_structure() -> bool:
+	return kind == Kind.TOWER or kind == Kind.CORE
+
+
+func can_be_hit() -> bool:
+	return alive and not untargetable and not invulnerable
+
+
+func speed() -> float:
+	return base_speed * (1.0 - (slow_amount if slow_left > 0.0 else 0.0))
+
+
+func edge_distance(other: Unit) -> float:
+	return pos.distance_to(other.pos) - radius - other.radius
+
+
+func in_attack_range(other: Unit) -> bool:
+	return edge_distance(other) <= attack_range
+
+
+func apply_slow(amount: float, time: float) -> void:
+	if is_structure():
+		return
+	if slow_left <= 0.0 or amount >= slow_amount:
+		slow_amount = amount
+		slow_left = maxf(time, slow_left if amount == slow_amount else 0.0)
+
+
+func tick(delta: float) -> void:
+	slow_left = maxf(0.0, slow_left - delta)
+	mark_left = maxf(0.0, mark_left - delta)
+	attack_cd = maxf(0.0, attack_cd - delta)
+	if windup_left > 0.0:
+		if windup_target == null or not is_instance_valid(windup_target) or not windup_target.can_be_hit():
+			cancel_windup()
+		else:
+			face(windup_target.pos)
+			windup_left -= delta
+			if windup_left <= 0.0:
+				var t := windup_target
+				windup_target = null
+				_release_attack(t)
+
+
+func cancel_windup() -> void:
+	if windup_left > 0.0:
+		windup_left = 0.0
+		windup_target = null
+		attack_cd = 0.0
+
+
+## Začne útok, když je cíl v dosahu a útok je připravený.
+func try_attack(target: Unit) -> void:
+	if windup_left > 0.0 or attack_cd > 0.0:
+		return
+	windup_target = target
+	windup_left = attack_windup
+	attack_cd = attack_period
+	face(target.pos)
+
+
+func attack_damage(_target: Unit) -> float:
+	return damage
+
+
+func _release_attack(target: Unit) -> void:
+	var amount := attack_damage(target)
+	if projectile_speed <= 0.0:
+		game.deal(self, target, amount)
+	else:
+		game.fire_homing(self, target, amount)
+
+
+func face(p: Vector2) -> void:
+	var d := p - pos
+	if d.length_squared() > 1.0:
+		facing = d.normalized()
+
+
+## Krok k cíli. Stavby v cestě se obcházejí. Vrací true po dojití.
+func step_towards(dest: Vector2, delta: float) -> bool:
+	var to := dest - pos
+	var dist := to.length()
+	var step := speed() * delta
+	if dist <= maxf(step, 1.0):
+		pos = game.resolve_position(dest, radius)
+		return true
+	var heading := game.steer(self, dest)
+	face(pos + heading * 100.0)
+	pos = game.resolve_position(pos + heading * minf(step, dist), radius)
+	return false
+
+
+func on_death(_killer: Unit) -> void:
+	pass
+
+
+func visual_position() -> Vector3:
+	var p := prev_pos.lerp(pos, Engine.get_physics_interpolation_fraction())
+	return LaneMap.to_world(p)
+
+
+func _process(delta: float) -> void:
+	if game == null or game.headless:
+		return
+	position = visual_position()
+	hit_flash = maxf(0.0, hit_flash - delta * 6.0)
+	if model:
+		var yaw := atan2(-facing.x, -facing.y)
+		model.rotation.y = lerp_angle(model.rotation.y, yaw, 1.0 - exp(-16.0 * delta))
+	animate(delta)
+
+
+func animate(_delta: float) -> void:
+	pass

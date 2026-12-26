@@ -1,0 +1,130 @@
+class_name Menu
+extends Control
+## Úvodní obrazovka, pauza a konec zápasu.
+
+signal play
+signal resume
+signal restart
+
+const CONTROLS := [
+	["Pravé tlačítko myši", "pohyb, na soupeři útok"],
+	["Q  W  E  R", "schopnosti; při podržení ukážou dosah, po puštění se sešlou"],
+	["Ctrl + Q W E R", "vylepšit schopnost (nebo kliknout na +)"],
+	["Z", "zamknout nebo odemknout kameru"],
+	["Mezerník", "vrátit pohled na hrdinu"],
+	["Kolečko myši", "přiblížit nebo oddálit"],
+	["Esc", "pauza"],
+]
+
+var title_font: FontFile = load("res://assets/fonts/cinzel.ttf")
+var _box: VBoxContainer
+var _art: TextureRect
+var _shade: ColorRect
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_shade = ColorRect.new()
+	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_shade)
+	_art = TextureRect.new()
+	_art.texture = load("res://assets/dark-horn-wallpaper.jpg")
+	_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_art.anchor_left = 0.55
+	_art.anchor_right = 1.0
+	_art.anchor_bottom = 1.0
+	_art.clip_contents = true
+	add_child(_art)
+	var holder := MarginContainer.new()
+	holder.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	holder.add_theme_constant_override("margin_left", 130)
+	add_child(holder)
+	_box = VBoxContainer.new()
+	_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_box.add_theme_constant_override("separation", 16)
+	holder.add_child(_box)
+
+
+func _open(solid: bool) -> void:
+	for c in _box.get_children():
+		_box.remove_child(c)
+		c.queue_free()
+	_shade.color = Color(0.03, 0.025, 0.06, 1.0 if solid else 0.78)
+	_art.visible = solid
+	visible = true
+
+
+func _text(text: String, font_size: int, color: Color, title := false) -> void:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", color)
+	if title:
+		l.add_theme_font_override("font", title_font)
+	_box.add_child(l)
+
+
+func _button(text: String, action: Callable, first := false) -> void:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(360, 66)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	b.add_theme_font_override("font", title_font)
+	b.add_theme_font_size_override("font_size", 28)
+	b.focus_mode = Control.FOCUS_NONE
+	for state: String in ["normal", "hover", "pressed"]:
+		var s := StyleBoxFlat.new()
+		s.bg_color = Color(0.32, 0.16, 0.55) if first else Color(0.12, 0.1, 0.2)
+		if state == "hover":
+			s.bg_color = s.bg_color.lightened(0.15)
+		s.border_color = Hud.GOLD
+		s.set_border_width_all(2)
+		s.set_corner_radius_all(4)
+		b.add_theme_stylebox_override(state, s)
+	b.pressed.connect(action)
+	_box.add_child(b)
+
+
+func _controls() -> void:
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 28)
+	g.add_theme_constant_override("v_separation", 9)
+	for row: Array in CONTROLS:
+		for i in 2:
+			var l := Label.new()
+			l.text = row[i]
+			l.add_theme_font_size_override("font_size", 20)
+			l.add_theme_color_override("font_color", Color(1.0, 0.85, 0.55) if i == 0 else Color(0.85, 0.84, 0.92))
+			g.add_child(l)
+	_box.add_child(g)
+
+
+func show_start() -> void:
+	_open(true)
+	_text("5v5", 110, Color(0.96, 0.92, 1.0), true)
+	_text("První hratelná verze: Dark Horn, střední linie", 26, Color(0.75, 0.7, 0.9))
+	_text("Znič rudé věže a za nimi rudé jádro.", 22, Color(0.85, 0.84, 0.92))
+	_controls()
+	_button("Hrát", func() -> void: play.emit(), true)
+	_button("Konec", get_tree().quit)
+
+
+func show_pause() -> void:
+	_open(false)
+	_text("Pauza", 72, Color(0.96, 0.92, 1.0), true)
+	_controls()
+	_button("Pokračovat", func() -> void: resume.emit(), true)
+	_button("Začít znovu", func() -> void: restart.emit())
+	_button("Konec", get_tree().quit)
+
+
+func show_end(won: bool, h: Hero, time: float) -> void:
+	_open(false)
+	_text("Vítězství" if won else "Porážka", 96, Color(0.55, 0.85, 1.0) if won else Color(1.0, 0.45, 0.42), true)
+	_text("Čas %d:%02d     Úroveň %d" % [int(time) / 60, int(time) % 60, h.level], 26, Color(0.9, 0.88, 0.96))
+	_text("Zabití %d     Smrti %d     Last hity %d     Zlato %d" % [h.kills, h.deaths, h.last_hits, roundi(h.gold)], 26, Color(0.9, 0.88, 0.96))
+	_button("Hrát znovu", func() -> void: restart.emit(), true)
+	_button("Konec", get_tree().quit)
