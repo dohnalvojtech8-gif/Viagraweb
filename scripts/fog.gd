@@ -3,8 +3,8 @@ extends SubViewport
 ## Malý obrázek celého bojiště: světlo tam, kam vidí tým hráče.
 ## Čtou ho shadery země, stromů a minimapy. O viditelnosti jednotek rozhoduje Game.sees().
 
-const AREA := Vector2(26000.0, 13000.0)   ## stejná plocha jako země ve World
-const TEXELS := Vector2i(520, 260)
+const AREA := Vector2(Arena.GROUND, Arena.GROUND)
+const TEXELS := Vector2i(512, 512)
 
 var game: Game
 var _canvas: Node2D
@@ -48,6 +48,13 @@ func _paint() -> void:
 	for u in game.units:
 		if u.team != game.player.team or not u.alive:
 			continue
-		var at := LaneMap.to_logic(u.visual_position())
+		var at := Arena.to_logic(u.visual_position())
 		var r := u.vision() * 1.06
-		_canvas.draw_texture_rect(_spot, Rect2((at - Vector2(r, r) + AREA * 0.5) * scale_, Vector2(r, r) * 2.0 * scale_), false)
+		_spot_at(at, r, scale_)
+	for reveal in game.reveals:
+		if reveal["team"] == game.player.team:
+			_spot_at(reveal["pos"], reveal["radius"] * 1.06, scale_)
+
+
+func _spot_at(at: Vector2, r: float, scale_: Vector2) -> void:
+	_canvas.draw_texture_rect(_spot, Rect2((at - Vector2(r, r) + AREA * 0.5) * scale_, Vector2(r, r) * 2.0 * scale_), false)

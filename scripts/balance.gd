@@ -77,15 +77,51 @@ const TOWER_HERO_RAMP := 0.25        # [S] o kolik zesílí každá další rán
 const TOWER_HERO_RAMP_MAX := 1.0     # [S]
 const TOWER_GOLD := 200.0            # [S]
 const TOWER_XP := 150.0              # [S]
-const TOWERS := [                    # [S] od středu mapy k základně
-	{"s": 1800.0, "l": 0.0, "hp": 2200.0, "damage": 130.0},
-	{"s": 3400.0, "l": 0.0, "hp": 2400.0, "damage": 145.0},
-	{"s": 4900.0, "l": 0.0, "hp": 2600.0, "damage": 160.0},
-	{"s": 6050.0, "l": -420.0, "hp": 1900.0, "damage": 160.0},
-	{"s": 6050.0, "l": 420.0, "hp": 1900.0, "damage": 160.0},
+const TOWERS := [                    # [S] od řeky k základně, poslední jsou dvě u jádra
+	{"hp": 2200.0, "damage": 130.0},
+	{"hp": 2400.0, "damage": 145.0},
+	{"hp": 2600.0, "damage": 160.0},
+	{"hp": 1900.0, "damage": 160.0},
 ]
 const CORE_HP := 3200.0              # [S]
-const CORE_S := 6800.0
+
+# --- Džungle -----------------------------------------------------------------
+const CAMPS_START := 90.0            # [S]
+const CAMP_RESPAWN := 135.0          # [S] po vyčištění
+const CAMP_LEASH := 850.0            # [N] dál od tábora bestie hrdinu nehoní
+const CAMP_HP_PER_MINUTE := 0.05     # [N] o kolik zesílí tábor s každou minutou zápasu
+const CAMP_DMG_PER_MINUTE := 0.05    # [N]
+const MONSTERS := {                  # [N]
+	"small": {"count": 3, "hp": 260.0, "damage": 5.0, "period": 1.4, "range": 90.0, "speed": 340.0, "radius": 45.0, "gold": 25.0, "xp": 54.0},
+	"blue": {"count": 1, "hp": 1000.0, "damage": 16.0, "period": 1.6, "range": 130.0, "speed": 340.0, "radius": 85.0, "gold": 100.0, "xp": 205.0},
+	"red": {"count": 1, "hp": 1000.0, "damage": 16.0, "period": 1.6, "range": 130.0, "speed": 340.0, "radius": 85.0, "gold": 100.0, "xp": 205.0},
+	"wanderer": {"count": 1, "hp": 900.0, "damage": 0.0, "period": 9.0, "range": 0.0, "speed": 110.0, "radius": 75.0, "gold": 70.0, "xp": 100.0},
+	"lekron": {"count": 1, "hp": 9000.0, "damage": 120.0, "period": 2.4, "range": 260.0, "speed": 0.0, "radius": 190.0, "gold": 150.0, "xp": 300.0},
+}
+const BUFF_TIME := 90.0              # [S] modré i rudé posílení
+const BLUE_COOLDOWN := 0.10          # [S] o kolik rychleji se obnovují schopnosti
+const RED_SLOW := 0.10               # [S] zpomalení základním útokem
+const RED_SLOW_TIME := 1.5           # [N] jak dlouho zpomalení po ráně trvá
+
+const WANDERERS_START := 210.0       # [S]
+const WANDERER_RESPAWN := 150.0      # [N]
+const WANDERER_REVEAL := 60.0        # [S] jak dlouho je kus řeky odkrytý
+const WANDERER_REVEAL_RADIUS := 1500.0  # [N]
+
+const VENT_TIMES := [360.0, 660.0, 960.0]  # [S] výtrysky
+const VENT_WARNING := 30.0           # [S]
+const VENT_RADIUS := 450.0           # [N] kruh, ve kterém se hmota vstřebává
+const VENT_CAPTURE := 15.0           # [S]
+const VENT_DAMAGE := 0.03            # [S] celý tým, za každý výtrysk
+
+const LEKRON_START := 1200.0         # [S]
+const LEKRON_RESPAWN := 360.0        # [N]
+const LEKRON_SLAM := 420.0           # [N] dosah úderu do země
+const FORGE_TIME := 120.0            # [S] Lekronova výheň
+const FORGE_ATTACK := 0.04           # [S] základní útoky hrdinů
+const FORGE_MINION_HP := 0.20        # [S]
+const FORGE_MINION_DMG := 0.15       # [S]
+const FORGE_TOWER := 0.10            # [S] útoky na věže, hrdinové i miniony
 
 
 ## Hodnota mezi nejnižší a nejvyšší úrovní schopnosti.

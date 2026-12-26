@@ -2,7 +2,7 @@ class_name Unit
 extends Node3D
 ## Společný základ pro hrdiny, miniony a stavby.
 
-enum Kind { HERO, MINION, TOWER, CORE }
+enum Kind { HERO, MINION, TOWER, CORE, MONSTER }
 
 var game: Game
 var kind := Kind.MINION
@@ -34,6 +34,11 @@ var slow_left := 0.0
 var mark_left := 0.0           ## modrá značka Dark Horna
 var mark_owner: Unit
 
+var seen := [true, true]        ## který tým jednotku právě vidí, počítá Game
+var _path := PackedVector2Array()
+var _path_goal := Vector2.INF
+var _path_age := 0.0
+
 var last_hero: Hero
 var last_hero_time := -100.0
 var hit_flash := 0.0
@@ -50,8 +55,8 @@ func setup(g: Game, t: int, at: Vector2) -> void:
 	team = t
 	pos = at
 	prev_pos = at
-	facing = Vector2(LaneMap.dir(t), 0.0)
-	position = LaneMap.to_world(at)
+	facing = Arena.forward(t) if t < 2 else Vector2.DOWN
+	position = Arena.to_world(at)
 
 
 func is_structure() -> bool:
@@ -154,13 +159,26 @@ func step_towards(dest: Vector2, delta: float) -> bool:
 	return false
 
 
+## Jde k cíli cestou, která obejde les i stavby. Vrací true po dojití.
+func walk_to(goal: Vector2, delta: float) -> bool:
+	_path_age += delta
+	var moved := goal.distance_to(_path_goal)
+	if _path.is_empty() or moved > 90.0 or (moved > 1.0 and _path_age > 0.3) or _path_age > 1.5:
+		_path = game.nav.path(pos, goal)
+		_path_goal = goal
+		_path_age = 0.0
+	if step_towards(_path[0], delta):
+		_path.remove_at(0)
+	return _path.is_empty()
+
+
 func on_death(_killer: Unit) -> void:
 	pass
 
 
 func visual_position() -> Vector3:
 	var p := prev_pos.lerp(pos, Engine.get_physics_interpolation_fraction())
-	return LaneMap.to_world(p)
+	return Arena.to_world(p)
 
 
 func _process(delta: float) -> void:
@@ -170,6 +188,8 @@ func _process(delta: float) -> void:
 	# Neviděný soupeř zmizí i z bojiště. Poražené nechá dohrát efekt.
 	if alive and game.player != null and team != game.player.team:
 		visible = game.sees(game.player.team, self)
+	if not visible:
+		return
 	_react(delta)
 	if model:
 		var yaw := atan2(-facing.x, -facing.y)

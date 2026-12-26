@@ -1,6 +1,7 @@
 extends Node
 ## Zkoušky bez hráče. Spouští se jen z příkazové řádky:
-##   godot --headless --path . -- --dev --sim=1      zápas dvou botů
+##   godot --headless --path . -- --dev --sim=1      celý zápas pěti botů proti pěti
+##   godot --headless --path . -- --dev --bake       obrázek terénu (assets/teren.png) po změně tvaru mapy
 ##   godot --headless --path . -- --dev --check      kontrola pravidel
 ##   godot --path . -- --dev --input                 myš a klávesy (potřebuje okno)
 ##   godot --path . --write-movie /tmp/v.avi --fixed-fps 30 -- --dev --video=1  krátká ukázka
@@ -13,6 +14,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--sim="):
 			_simulate(int(a.trim_prefix("--sim=")))
+		elif a == "--bake":
+			_bake()
 		elif a == "--check":
 			_check()
 		elif a.begins_with("--shots="):
@@ -33,30 +36,53 @@ func _new_game() -> Game:
 	return g
 
 
+func _bake() -> void:
+	const SIZE := 1024
+	var raw := PackedByteArray()
+	raw.resize(SIZE * SIZE * 4)
+	for y in SIZE:
+		for x in SIZE:
+			var d := Arena.distances((Vector2(x + 0.5, y + 0.5) / SIZE - Vector2(0.5, 0.5)) * Arena.GROUND)
+			var k := (y * SIZE + x) * 4
+			for i in 4:
+				raw[k + i] = clampi(roundi((d[i] / Nav.RANGE * 0.5 + 0.5) * 255.0), 0, 255)
+	Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGBA8, raw).save_png(Nav.TERRAIN)
+	print("Terén uložen")
+	get_tree().quit()
+
+
 func _simulate(seed_: int) -> void:
+	seed(seed_)
 	var g := _new_game()
-	var a := g.heroes[0] as DarkHorn
-	var b := g.heroes[1] as DarkHorn
-	g.controllers = [Bot.new(g, a, b, seed_ * 2), Bot.new(g, b, a, seed_ * 2 + 1)]
-	# Modrý hraje jako zkušenější hráč, rudý jako soupeř ve hře.
-	(g.controllers[0] as Bot).skill = 0.9
+	g.rng.seed = seed_
+	for i in g.heroes.size():
+		g.controllers.append(Bot.new(g, g.heroes[i] as DarkHorn, seed_ * 100 + i))
+	g.announcement.connect(func(text: String, _c: Color) -> void:
+		if not text.begins_with("Padla") and not text.ends_with("padl") and not text.contains("kill"):
+			print("  %5.1f %s" % [g.time / 60.0, text]))
 	g.running = true
-	var step := 1.0 / 60.0
+	# Poloviční počet kroků stačí a zkouška trvá polovinu času.
+	var step := 1.0 / 30.0
 	var most := 0
-	var away := [0, 0]
-	while g.running and g.time < 2700.0:
+	var mark := 300.0
+	var from := Time.get_ticks_msec()
+	while g.running and g.time < 3600.0:
 		g.tick(step)
-		for i in 2:
-			if not g.heroes[i].alive or g.controllers[i].retreating:
-				away[i] += 1
 		most = maxi(most, g.units.size())
-		if int(g.time) % 300 == 0 and int(g.time - step) % 300 != 0:
-			print("  %2d min: úroveň %d/%d, miniony %d/%d, zabití %d/%d, věže %d/%d" % [int(g.time) / 60, a.level, b.level,
-				a.minion_kills, b.minion_kills, a.kills, b.kills, _towers(g, 0), _towers(g, 1)])
-	print("SIM %d: vítěz %d, čas %.1f min, úroveň %d/%d, zlato %d/%d, nejvíc jednotek %d" % [seed_, g.winner, g.time / 60.0,
-		a.level, b.level, roundi(a.gold), roundi(b.gold), most])
-	print("  mimo linii (s): ", away[0] / 60, " / ", away[1] / 60, ", smrti ", a.deaths, "/", b.deaths)
+		if g.time >= mark:
+			mark += 300.0
+			_report(g)
+	_report(g)
+	print("SIM %d: vítěz %d, čas %.1f min, výtrysky %s, nejvíc jednotek %d, krok %.2f ms" % [seed_, g.winner, g.time / 60.0,
+		g.vent_power, most, (Time.get_ticks_msec() - from) / (g.time / step)])
 	get_tree().quit(0 if g.winner >= 0 else 1)
+
+
+func _report(g: Game) -> void:
+	var line := "  %2d min, věže %d/%d:" % [int(g.time / 60.0), _towers(g, 0), _towers(g, 1)]
+	for h in g.heroes:
+		line += " %s%s L%d %d-%d-%d m%d" % ["| " if h == g.heroes[5] else "", h.role.left(3), h.level, h.kills, h.deaths, h.assists, h.minion_kills]
+	print(line)
 
 
 func _towers(g: Game, team: int) -> int:
@@ -81,6 +107,11 @@ func _run(g: Game, seconds: float) -> void:
 		g.tick(1.0 / 60.0)
 
 
+## Bod na střední linii: s od řeky k rudé základně, l do strany.
+func _m(s: float, l := 0.0) -> Vector2:
+	return Arena.forward(0) * s + Vector2.ONE * sqrt(0.5) * l
+
+
 func _dummy(g: Game, at: Vector2, type := "siege") -> Minion:
 	var m := Minion.new()
 	m.setup(g, 1, at)
@@ -100,23 +131,23 @@ func _place(h: Hero, at: Vector2) -> void:
 func _check() -> void:
 	var g := _new_game()
 	g._next_wave = INF
-	var a := g.heroes[0] as DarkHorn
-	var b := g.heroes[1] as DarkHorn
+	var a := g.hero_of(0, "Midlaner")
+	var b := g.hero_of(1, "Midlaner")
 
 	_place(a, Vector2.ZERO)
-	a.order_move(Vector2(330, 0))
+	a.order_move(_m(330))
 	_run(g, 1.05)
-	_expect("Pohyb 330 jednotek za sekundu", a.pos.distance_to(Vector2(330, 0)) < 2.0, str(a.pos))
-	a.order_move(Vector2(-3000, 0))
+	_expect("Pohyb 330 jednotek za sekundu", a.pos.distance_to(_m(330)) < 2.0, str(a.pos))
+	a.order_move(_m(-3000))
 	_run(g, 12.0)
-	_expect("Obejde vlastní věž", a.pos.distance_to(Vector2(-3000, 0)) < 5.0, str(a.pos))
-	a.order_move(Vector2(0, 5000))
+	_expect("Obejde vlastní věž", a.pos.distance_to(_m(-3000)) < 5.0, str(a.pos))
+	a.order_move(Vector2(-9900, 0))
 	_run(g, 14.0)
-	_expect("Nevyjde z mapy", LaneMap.walk_distance(a.pos) < 1.0, str(a.pos))
+	_expect("Nevyjde z mapy", Arena.distance(a.pos) < 1.0, str(a.pos))
 
 	_place(a, Vector2.ZERO)
 	a.order_stop()
-	var m := _dummy(g, Vector2(400, 0))
+	var m := _dummy(g, _m(400))
 	m.hp = 60.0
 	a.gold = 0.0
 	a.order_attack(m)
@@ -125,7 +156,7 @@ func _check() -> void:
 	_run(g, 1.6)
 	_expect("Last hit dá zlato", a.gold == 60.0 and a.minion_kills == 1, str(a.gold))
 	_expect("Zkušenosti za miniona poblíž", a.xp == 90.0, str(a.xp))
-	var m2 := _dummy(g, Vector2(300, 0))
+	var m2 := _dummy(g, _m(300))
 	g.deal(null, m2, 9999.0)
 	_expect("Bez last hitu jen zkušenosti", a.gold == 60.0 and a.xp == 180.0, "%s %s" % [a.gold, a.xp])
 
@@ -139,7 +170,7 @@ func _check() -> void:
 	_expect("Stupně schopností 5/5/5/3", a.ranks == {"Q": 5, "W": 5, "E": 5, "R": 3} and a.points == 0, str(a.ranks))
 	a.ranks = {"Q": 1, "W": 1, "E": 1, "R": 1}
 
-	var t := _dummy(g, Vector2(600, 0))
+	var t := _dummy(g, _m(600))
 	t.max_hp = 5000.0
 	t.hp = 5000.0
 	a.order_cast("Q", t.pos)
@@ -158,23 +189,23 @@ func _check() -> void:
 	_run(g, 1.0)
 	_expect("Q odpálí značku", is_equal_approx(t.hp, 5000.0 - 80.0 - a.mark_damage()), str(t.hp))
 	t.hp = 5000.0
-	var side := _dummy(g, Vector2(600, 250))
+	var side := _dummy(g, _m(600, 250))
 	side.hp = 700.0
 	a.order_cast("R", t.pos)
 	_run(g, 1.3)
-	_expect("R stáhne ke středu", side.pos.distance_to(Vector2(600, 0)) < 120.0, str(side.pos))
+	_expect("R stáhne ke středu", side.pos.distance_to(_m(600)) < 120.0, str(side.pos))
 	_run(g, 0.5)
 	_expect("R ubere 200", is_equal_approx(t.hp, 4800.0), str(t.hp))
 	var from := a.pos
-	a.order_cast("E", a.pos + Vector2(0, 400))
+	a.order_cast("E", a.pos + _m(0, 400))
 	_expect("E skryje", a.untargetable)
 	_run(g, 0.6)
 	_expect("E přenese", not a.untargetable and absf(a.pos.distance_to(from) - 400.0) < 5.0, str(a.pos))
 
-	var outer := g.structures[6]
-	_expect("Druhá věž je chráněná první", g.structures[7].invulnerable and not outer.invulnerable)
+	var outer := g.tower(1, "mid", 0)
+	_expect("Druhá věž je chráněná první", g.tower(1, "mid", 1).invulnerable and not outer.invulnerable)
 	_expect("Jádro je chráněné", g.cores[1].invulnerable)
-	_place(b, Vector2(7650, 0))
+	_place(b, Arena.spawn_point(1))
 	b.hp = 1.0
 	a.gold = 0.0
 	g.deal(a, b, 5.0)
@@ -194,7 +225,7 @@ func _check() -> void:
 	_expect("Double až penta kill a nová série", paid == [350.0, 400.0, 450.0, 600.0, 300.0, 300.0], str(paid))
 	b.alive = true
 	b.hp = b.max_hp
-	_place(a, Vector2(1200, 0))
+	_place(a, _m(1000))
 	a.hp = a.max_hp
 	_run(g, 2.0)
 	_expect("Věž střílí na hrdinu", a.hp < a.max_hp - 100.0, str(a.hp))
@@ -202,26 +233,177 @@ func _check() -> void:
 		if u is Minion:
 			g.units.erase(u)
 	_place(a, Vector2.ZERO)
-	_place(b, Vector2(1190, 0))
+	_place(b, _m(1190))
+	g.look()
 	_expect("Soupeř v dohledu je vidět", g.sees(0, b) and g.sees(1, a))
-	_place(b, Vector2(1210, 0))
+	_place(b, _m(1210))
+	g.look()
 	_expect("Soupeř za dohledem není vidět", not g.sees(0, b))
 	b.items = ["Meč"] as Array[String]
-	_run(g, 0.05)
+	_run(g, 0.15)
 	_expect("Neviděnému soupeři se předměty neodkryjí", b.seen_items.is_empty())
-	_place(b, Vector2(1100, 0))
-	_run(g, 0.05)
+	_place(b, _m(1100))
+	_run(g, 0.15)
 	_expect("Viděnému soupeři se předměty odkryjí", b.seen_items == b.items)
-	_place(b, Vector2(4000, 0))
+	_place(b, _m(4000, 0))
+	g.look()
 	b.order_stop()
 	b.items.append("Štít")
-	_run(g, 0.05)
+	_run(g, 0.15)
 	_expect("Po zmizení zůstanou poslední viděné", b.seen_items == (["Meč"] as Array[String]), str(b.seen_items))
 	_place(a, Vector2.ZERO)
-	_place(b, Vector2(1210, 0))
-	_expect("Věže jsou vidět vždy", g.sees(0, g.structures[8]))
+	_place(b, _m(1210))
+	g.look()
+	_expect("Věže jsou vidět vždy", g.sees(0, g.tower(1, "bot", 2)))
+	_check_map(g)
+	_check_jungle(g, a, b)
 	print("Hotovo, chyb: %d" % _failed)
 	get_tree().quit(1 if _failed else 0)
+
+
+func _check_map(g: Game) -> void:
+	var count := [0, 0]
+	for s in g.structures:
+		count[s.team] += 1
+	_expect("11 věží a jádro na tým", count == [12, 12], str(count))
+	# Do všech důležitých míst vede cesta z obou základen.
+	var places := [Arena.at(Arena.VENT), Arena.at(Arena.LEKRON) + Vector2(400, 400)]
+	for c in g.jungle.camps:
+		places.append(c["pos"])
+	for l: String in Arena.LANES:
+		places.append(Arena.lane_point(l, 0, Arena.lane_length(l) * 0.5))
+	var lost := 0
+	for p: Vector2 in places:
+		for team in 2:
+			var from := Arena.spawn_point(team)
+			var path := g.nav.path(from, p)
+			var before := from
+			for q in path:
+				if not g.nav.is_clear(before, q) and before.distance_to(q) > 200.0:
+					lost += 1
+				before = q
+			if path.size() < 2 and from.distance_to(p) > 4000.0:
+				lost += 1
+	_expect("Cesta vede do všech táborů, linií i k řece", lost == 0, str(lost))
+	# Hrdina opravdu dojde lesem ze základny k modrému táboru.
+	var h := g.hero_of(0, "Jungler")
+	h.order_move(Arena.at(Vector2(0.200, 0.600)))
+	_run(g, 24.0)
+	_expect("Jungler dojde do tábora", h.pos.distance_to(h.dest) < 5.0, str(h.pos))
+	_place(h, Arena.spawn_point(0))
+	h.order_stop()
+	var third := g.tower(0, "top", 2)
+	var base := g.tower(0, "base", 3)
+	_run(g, 0.1)
+	var closed := base.invulnerable and third.invulnerable
+	for tier in 3:
+		var t := g.tower(0, "top", tier)
+		t.invulnerable = false
+		g.deal(null, t, 99999.0)
+	_run(g, 0.1)
+	_expect("Věže u jádra odkryje pád celé jedné linie", closed and not base.invulnerable and g.cores[0].invulnerable)
+	# Miniony dojdou po všech liniích doprostřed.
+	g._queue_wave()
+	_run(g, 26.0)
+	var walked := {}
+	var stray := 0.0
+	for u in g.units:
+		if u is Minion and u.team == 0:
+			walked[u.lane] = maxf(walked.get(u.lane, 0.0), Arena.along(u.lane, 0, u.pos))
+			stray = maxf(stray, Arena.lane_distance(u.lane, u.pos))
+	_expect("Miniony jdou po třech liniích", walked.size() == 3 and walked.values().min() > 6000.0 and stray < 500.0, "%s %s" % [walked, stray])
+	for u in g.units.duplicate():
+		if u is Minion:
+			g.units.erase(u)
+
+
+func _check_jungle(g: Game, a: DarkHorn, b: DarkHorn) -> void:
+	var j := g.jungle
+	for h in g.heroes:
+		h.order_stop()
+		_place(h, Arena.spawn_point(h.team))
+	g.time = 89.9
+	for c in j.camps:
+		if c["type"] != "lekron":
+			c["next"] = Balance.WANDERERS_START if c["type"] == "wanderer" else Balance.CAMPS_START
+			for m: Monster in c["monsters"]:
+				g.units.erase(m)
+			c["monsters"].clear()
+	_run(g, 0.3)
+	var up := 0
+	for c in j.camps:
+		up += 1 if j.is_up(c) else 0
+	_expect("V 1:30 se objeví 12 táborů", up == 12, str(up))
+	var blue: Dictionary = j.camps[0]
+	var beast: Monster = blue["monsters"][0]
+	_place(a, blue["pos"] + Vector2(0, 300))
+	a.red_left = 5.0
+	g.look()
+	a.order_attack(beast)
+	_run(g, 2.5)
+	_expect("Bestie se brání a rudé posílení ji zpomalí", beast.attack_target == a and is_equal_approx(beast.slow_amount, 0.1) and a.hp < a.max_hp, "%s %s" % [beast.slow_amount, a.hp])
+	a.order_stop()
+	_place(a, Arena.spawn_point(0))
+	_run(g, 8.0)
+	_expect("Když uteče, bestie se vrátí a uzdraví", beast.attack_target == null and beast.pos.distance_to(blue["pos"]) < 5.0 and beast.hp == beast.max_hp, "%s %s" % [beast.pos, beast.hp])
+	a.gold = 0.0
+	g.deal(a, beast, 99999.0)
+	_expect("Modrý tábor dá posílení a zlato", a.blue_left == 90.0 and a.gold == 100.0, "%s %s" % [a.blue_left, a.gold])
+	a.cooldowns["R"] = 50.0
+	_run(g, 10.0)
+	_expect("Schopnosti se obnovují o 10 % rychleji", absf(a.cooldowns["R"] - 39.0) < 0.1, str(a.cooldowns["R"]))
+	g.time = blue["next"] - 0.1
+	_run(g, 0.3)
+	_expect("Tábor se obnoví", j.is_up(blue))
+	g.time = maxf(g.time, 210.1)
+	_run(g, 0.2)
+	var crab: Monster = j.camps[12]["monsters"][0]
+	var spot := crab.pos
+	g.deal(a, crab, 99999.0)
+	g.look()
+	_expect("Poutník odkryje kus řeky", g.can_see_place(0, spot) and not g.can_see_place(1, spot))
+	# Výtrysk
+	g.time = 329.9
+	_run(g, 0.3)
+	_expect("30 s předem se třese zem", j.vent == Jungle.Vent.SHAKING)
+	g.time = 359.9
+	_run(g, 0.3)
+	_place(a, j.vent_pos)
+	_run(g, 5.0)
+	_place(b, j.vent_pos + Vector2(200, 0))
+	var before: float = j.vent_progress[0]
+	_run(g, 3.0)
+	_expect("Soupeř v kruhu vstřebávání zastaví", j.vent == Jungle.Vent.OPEN and absf(j.vent_progress[0] - before) < 0.05 and before > 4.8, str(j.vent_progress))
+	_place(b, Arena.spawn_point(1))
+	_run(g, 10.3)
+	_expect("Po 15 s tým výtrysk získá", g.vent_power == [1, 0] and j.vent == Jungle.Vent.QUIET, str(g.vent_power))
+	_expect("Další výtrysk je v 11. minutě", j.vent_next == 660.0)
+	b.hp = b.max_hp
+	_expect("Tým má o 3 % větší poškození", is_equal_approx(g.boosted(a, b, 100.0, "Q"), 103.0))
+	# Lekron
+	_expect("Lekron do 20. minuty spí", j.lekron() == null)
+	g.time = 1199.9
+	_run(g, 0.3)
+	var giant := j.lekron()
+	_expect("Ve 20. minutě se probudí", giant != null and giant.can_be_hit())
+	var m := Minion.new()
+	m.setup(g, 0, Arena.spawn_point(0))
+	m.configure("melee", 0, 0.0)
+	m.base_speed = 0.0
+	g.add_unit(m)
+	_place(a, giant.pos + Vector2(500, 500))
+	a.hp = a.max_hp
+	g.look()
+	a.order_attack(giant)
+	_run(g, 1.5)
+	_expect("Lekron se brání", giant.attack_target == a)
+	giant.hp = 1.0
+	g.deal(a, giant, 5.0)
+	var tower := g.tower(1, "mid", 0)
+	_expect("Lekronova výheň zesílí miniony", is_equal_approx(m.max_hp, 470.0 * 1.2) and is_equal_approx(g.boosted(m, b, 100.0, ""), 115.0))
+	_expect("A útoky na věže", is_equal_approx(g.boosted(a, tower, 100.0, ""), 100.0 * 1.03 * 1.04 * 1.10))
+	_run(g, 120.5)
+	_expect("Výheň po 2 minutách vyprchá", g.forge_left[0] <= 0.0 and is_equal_approx(m.max_hp, 470.0))
 
 
 # --- Myš a klávesy ---
@@ -260,7 +442,7 @@ func _key(code: Key, down: bool, ctrl := false) -> void:
 
 
 func _screen(p: Vector2) -> Vector2:
-	return main.camera.unproject_position(LaneMap.to_world(p))
+	return main.camera.unproject_position(Arena.to_world(p))
 
 
 func _input_check() -> void:
@@ -274,15 +456,15 @@ func _input_check() -> void:
 	var button: Button = main.menu._box.get_child(4)
 	await _mouse(button.get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
 	var g: Game = main.game
-	var a := g.heroes[0] as DarkHorn
-	var b := g.heroes[1] as DarkHorn
+	var a := g.hero_of(0, "Midlaner")
+	var b := g.hero_of(1, "Midlaner")
 	_expect("Tlačítko Hrát spustí zápas", g.running and not main.menu.visible)
 	g.controllers.clear()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_place(a, Vector2(-900, 0))
+	_place(a, _m(-900))
 	await _wait(0.8)
-	await _mouse(_screen(Vector2(-600, 200)), MOUSE_BUTTON_RIGHT)
-	_expect("Pravé tlačítko určí cíl pohybu", a.dest.distance_to(Vector2(-600, 200)) < 40.0, str(a.dest))
+	await _mouse(_screen(_m(-600, 200)), MOUSE_BUTTON_RIGHT)
+	_expect("Pravé tlačítko určí cíl pohybu", a.dest.distance_to(_m(-600, 200)) < 40.0, str(a.dest))
 	await _wait(1.6)
 	_expect("Hrdina dojde na místo", a.pos.distance_to(a.dest) < 5.0, str(a.pos))
 	await _mouse(main.hud._rank_rect("Q").get_center(), MOUSE_BUTTON_LEFT)
@@ -291,7 +473,7 @@ func _input_check() -> void:
 	await _key(KEY_W, true, true)
 	await _key(KEY_W, false, true)
 	_expect("Ctrl+W naučí W", a.ranks["W"] == 1)
-	_place(b, Vector2(-100, 200))
+	_place(b, _m(-100, 200))
 	b.order_stop()
 	await _wait(0.3)
 	await _mouse(_screen(b.pos))
@@ -313,7 +495,7 @@ func _input_check() -> void:
 	await _key(KEY_Y, true)
 	await _key(KEY_Y, false)
 	_expect("Z odemkne kameru", not main.camera.locked)
-	main.camera.snap_to(LaneMap.to_world(Vector2(3000, 0)))
+	main.camera.snap_to(Arena.to_world(_m(3000)))
 	await _key(KEY_SPACE, true)
 	await _wait(0.6)
 	_expect("Mezerník vrátí pohled na hrdinu", main.camera._focus.distance_to(a.visual_position()) < 0.5)
@@ -334,16 +516,18 @@ func _input_check() -> void:
 	b.respawn_left = 0.0
 	await _wait(0.2)
 	var map: Minimap = main.hud.minimap
-	_place(b, a.pos + Vector2(300, 0))
+	_place(b, a.pos + _m(300))
 	await _wait(0.2)
 	_expect("Viděný soupeř je na mapě i minimapě", b.visible and map.shows(b))
-	_place(b, Vector2(6000, 300))
+	_place(b, Arena.spawn_point(1))
 	b.order_stop()
 	await _wait(0.2)
 	_expect("Skrytý soupeř není nikde", not b.visible and not map.shows(b) and map.shows(a))
-	var before := a.dest
 	await _mouse(map.get_global_rect().get_center(), MOUSE_BUTTON_RIGHT)
-	_expect("Klik na minimapu hrdinu nikam nepošle", a.dest == before)
+	_expect("Pravé tlačítko na minimapě pošle hrdinu", a.has_dest and a.dest.length() < 60.0, str(a.dest))
+	main.camera.locked = false
+	await _mouse(map.get_global_rect().position + map.to_map(Arena.at(Arena.VENT)), MOUSE_BUTTON_LEFT)
+	_expect("Levé tlačítko na minimapě přesune pohled", Arena.to_logic(main.camera._focus).distance_to(Arena.at(Arena.VENT)) < 60.0, str(main.camera._focus))
 	for s in g.structures.duplicate():
 		if s.team == 1:
 			s.invulnerable = false
@@ -356,47 +540,45 @@ func _input_check() -> void:
 
 # --- Ukázka ---
 
-## Souboj na 9. úrovni uprostřed linie, pro stejné číslo vždy stejný.
-func _stage(g: Game, seed_: int) -> void:
-	var a := g.heroes[0] as DarkHorn
-	var b := g.heroes[1] as DarkHorn
-	g.controllers = [Bot.new(g, a, b, seed_ * 2), Bot.new(g, b, a, seed_ * 2 + 1)]
-	for c: Bot in g.controllers:
-		c.skill = 0.8
-	for i in 56 * 60:
+func _all_bots(g: Game, seed_: int, skill := 0.7) -> void:
+	seed(seed_)
+	g.rng.seed = seed_
+	g.controllers.clear()
+	for i in g.heroes.size():
+		var c := Bot.new(g, g.heroes[i] as DarkHorn, seed_ * 100 + i)
+		c.skill = skill
+		g.controllers.append(c)
+
+
+func _skip(g: Game, until: float) -> void:
+	while g.time < until and g.running:
 		g.tick(1.0 / 60.0)
-	for h: DarkHorn in [a, b]:
-		while h.level < 9:
-			h.gain_xp(100.0)
-		h.hp = h.max_hp
-		h.last_kill_time = -1000.0
 
 
-## Najde souboj, ve kterém se pořád něco děje.
-func _find_fight(first: int) -> void:
-	for seed_ in range(first, first + 25):
-		var g := _new_game()
-		_stage(g, seed_)
-		var a := g.heroes[0]
-		var b := g.heroes[1]
-		var kills := [a.kills, b.kills]
-		var log_ := []
-		var calm := 0.0
-		var longest := 0.0
-		var before := a.hp + b.hp
-		for i in 18 * 60:
-			g.tick(1.0 / 60.0)
-			var now := a.hp + b.hp
-			calm = 0.0 if now < before - 40.0 else calm + 1.0 / 60.0
-			longest = maxf(longest, calm)
-			before = now
-			if a.kills + b.kills > kills[0] + kills[1] + log_.size():
-				log_.append("%.1f %s" % [i / 60.0, "modrý" if a.kills > kills[0] else "rudý"])
-		print("SOUBOJ %d: nejdelší klid %.1f s, zabití %s, životy %d/%d" % [seed_, longest, log_, a.hp, b.hp])
-		g.free()
+## Celý zápas bez obrazu vypíše, kdy a kde padlo hodně hrdinů naráz.
+func _find_fight(seed_: int) -> void:
+	var g := _new_game()
+	_all_bots(g, seed_)
+	g.running = true
+	var log_: Array = []
+	var before := 0
+	while g.running and g.time < 1700.0:
+		g.tick(1.0 / 60.0)
+		var deaths := 0
+		for h in g.heroes:
+			deaths += h.deaths
+		if deaths > before:
+			before = deaths
+			for h in g.heroes:
+				if not h.alive and h.respawn_left > Balance.RESPAWN_BASE + Balance.RESPAWN_PER_LEVEL * h.level - 0.05:
+					log_.append([g.time, Vector2i(h.pos), h.role, h.team])
+	for l: Array in log_:
+		print("%.1f %s %s %d" % l)
 	get_tree().quit()
 
 
+## Ukázka podle CLIPS, části oddělené čárkou: "od:do:role:tým" je kus zápasu z jednoho
+## semínka, "prelet:sekundy" let nad mapou a "lekron:sekundy" připravený boj s Lekronem.
 func _video(seed_: int) -> void:
 	await get_tree().process_frame
 	main.build()
@@ -404,10 +586,69 @@ func _video(seed_: int) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	main.camera.edge_pan = false
 	main.player.set_process(false)
-	_stage(main.game, seed_)
-	main.camera.snap_to(main.game.player.visual_position())
-	await _wait(18.0)
+	var g: Game = main.game
+	_all_bots(g, seed_)
+	for clip: String in OS.get_environment("CLIPS").split(","):
+		var part := clip.split(":")
+		if part[0] == "prelet":
+			await _fly_over(g, float(part[1]))
+			continue
+		if part[0] == "lekron":
+			_stage_lekron(g)
+			await _wait(float(part[1]))
+			continue
+		g.headless = true
+		_skip(g, float(part[0]))
+		g.headless = false
+		for u in g.units:
+			if u.model == null:
+				g.dress(u)
+		main.hud._news.clear()
+		main.hud._texts.clear()
+		if part.size() > 2:
+			main.camera.hero = g.hero_of(int(part[3]), part[2])
+		main.camera.snap_to(main.camera.hero.visual_position())
+		await _wait(float(part[1]) - float(part[0]))
 	get_tree().quit()
+
+
+## Let z modré základny přes Lekrona, střed a výtrysk do rudé základny.
+func _fly_over(g: Game, seconds: float) -> void:
+	_skip(g, 100.0)
+	g.reveals.append({"team": 0, "pos": Vector2.ZERO, "radius": 16000.0, "until": g.time + seconds})
+	main.hud.visible = false
+	var curve := Curve2D.new()
+	for u: Vector2 in [Arena.CORE, Vector2(0.235, 0.455), Arena.LEKRON, Vector2(0.5, 0.5), Arena.VENT, Vector2(0.772, 0.535), Vector2(Arena.CORE.y, Arena.CORE.x)]:
+		curve.add_point(Arena.at(u))
+	main.camera._want = 30.0
+	main.camera.distance = 30.0
+	var from := g.time
+	while g.time < from + seconds:
+		_look(curve.sample_baked(smoothstep(0.0, 1.0, (g.time - from) / seconds) * curve.get_baked_length()))
+		await get_tree().process_frame
+	main.camera._want = 19.0
+	main.camera.distance = 19.0
+	main.camera.locked = true
+	main.hud.visible = true
+
+
+func _stage_lekron(g: Game) -> void:
+	var giant: Monster = g.jungle.lekron_camp["monsters"][0]
+	for i in 5:
+		var h := g.heroes[i]
+		h.gain_xp(12000.0)
+		(g.controllers[i] as Bot)._spend_points()
+		_place(h, giant.pos + Vector2.from_angle(0.3 + i * 0.6) * 650.0)
+	g.time = Balance.LEKRON_START
+	g.jungle.vent_count = 3
+	g.jungle.vent = Jungle.Vent.QUIET
+	giant.hp = 2600.0
+	g.jungle.lekron_camp["next"] = INF
+	g.jungle._wake_lekron()
+	g.plans[0].goal = TeamPlan.Goal.LEKRON
+	g.plans[0]._wait = 60.0
+	main.camera.hero = g.heroes[2]
+	_look(giant.pos + Vector2(0, 250))
 
 
 # --- Snímky ---
@@ -417,6 +658,11 @@ func _snap(dir: String, name_: String) -> void:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, name_])
+
+
+func _look(p: Vector2) -> void:
+	main.camera.locked = false
+	main.camera.snap_to(Arena.to_world(p))
 
 
 func _shots(dir: String) -> void:
@@ -430,57 +676,56 @@ func _shots(dir: String) -> void:
 	await _snap(dir, "0-menu")
 	main.start()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	main.camera.edge_pan = false
+	main.player.set_process(false)
 	var g: Game = main.game
-	var a := g.heroes[0] as DarkHorn
-	var b := g.heroes[1] as DarkHorn
 	# Hodiny posouvá zkouška sama, vykreslují se jen snímky, které chceme vidět.
 	g.running = false
-	var pilot := Bot.new(g, a, b, 8)
-	g.controllers.append(pilot)
+	_all_bots(g, 3)
 	var advance := func(seconds: float) -> void:
 		for i in int(seconds * 60.0):
 			g.tick(1.0 / 60.0)
-	advance.call(4.0)
-	main.camera.snap_to(a.visual_position())
+	advance.call(3.0)
+	_look(g.player.pos)
 	await _snap(dir, "1-zakladna")
-	advance.call(62.0)
-	main.camera.snap_to(a.visual_position())
+	advance.call(90.0)
+	_look(g.player.pos)
 	await _snap(dir, "2-linie")
-	advance.call(25.0)
-	main.camera.snap_to(a.visual_position())
-	await _snap(dir, "2b-minimapa")
+	print("Kreslení: volání %d, trojúhelníky %d" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
+	# Dál je vidět celá mapa, aby šly zkontrolovat všechny části.
+	g.reveals.append({"team": 0, "pos": Vector2.ZERO, "radius": 16000.0, "until": INF})
+	g.look()
+	_look(g.jungle.camps[0]["pos"])
+	await _snap(dir, "3-modry-tabor")
+	_look(g.jungle.camps[9]["pos"])
+	await _snap(dir, "3b-rudy-tabor")
+	_look(g.jungle.camps[1]["pos"])
+	await _snap(dir, "3c-maly-tabor")
+	_look(Arena.at(Arena.LEKRON) + Vector2(0, 150))
+	await _snap(dir, "4-lekron-spi")
+	_look(g.tower(0, "top", 0).pos)
+	await _snap(dir, "5-horni-linie")
+	advance.call(120.0)
+	_look(g.jungle.camps[12]["monsters"][0].pos if g.jungle.is_up(g.jungle.camps[12]) else Arena.at(Arena.WANDERERS[0]))
+	await _snap(dir, "6-poutnik")
+	g.time = 361.0
+	advance.call(1.5)
+	_look(Arena.at(Arena.VENT))
+	await get_tree().create_timer(2.0).timeout
+	await _snap(dir, "7-vytrysk")
+	g.time = 1200.0
+	advance.call(0.5)
+	_look(Arena.at(Arena.LEKRON) + Vector2(0, 150))
+	await get_tree().create_timer(1.0).timeout
+	await _snap(dir, "8-lekron")
 	main.hud.scoreboard.visible = true
-	await _snap(dir, "2c-tabulka")
+	await _snap(dir, "9-tabulka")
 	main.hud.scoreboard.visible = false
-	g.controllers.clear()
-	for h: DarkHorn in [a, b]:
-		h.gain_xp(4000.0)
-		for i in 3:
-			for s: String in ["R", "Q", "W", "E"]:
-				h.rank_up(s)
-		h.hp = h.max_hp
-		h.order_stop()
-	_place(a, Vector2(-350, 150))
-	_place(b, Vector2(330, -40))
-	main.camera.snap_to(LaneMap.to_world(Vector2(0, 0)))
-	main.camera.locked = false
-	a.order_cast("W", b.pos)
-	advance.call(0.9)
-	await _snap(dir, "3-w")
-	a.order_cast("Q", b.pos)
-	advance.call(0.40)
-	await _snap(dir, "4-q")
-	a.order_cast("R", b.pos + Vector2(60, 60))
-	advance.call(0.8)
-	await get_tree().create_timer(0.1).timeout
-	await _snap(dir, "5-r")
-	_place(a, Vector2(1150, 120))
-	main.camera.locked = true
-	main.camera.snap_to(a.visual_position())
-	a.cooldowns["Q"] = 0.0
-	g.running = true
-	main.player.aiming = "Q"
-	await _snap(dir, "6-vez")
-	main.menu.show_end(true, a, g.time)
-	await _snap(dir, "7-konec")
+	# Celá mapa shora.
+	main.hud.visible = false
+	main.camera.set_process(false)
+	main.camera.rotation = Vector3(-PI / 2, 0, 0)
+	main.camera.far = 400.0
+	main.camera.position = Vector3(0, 205, 0)
+	await _snap(dir, "10-cela-mapa")
 	get_tree().quit()

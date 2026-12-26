@@ -6,6 +6,9 @@ extends Unit
 const SIGHT := 650.0
 
 var type := "melee"
+var lane := "mid"
+var ahead := Vector2.ZERO        ## kam po linii právě míří
+var empowered := false
 var lane_offset := 0.0
 var gold := 0.0
 var xp := 0.0
@@ -55,21 +58,37 @@ func tick(delta: float) -> void:
 		else:
 			step_towards(attack_target.pos, delta)
 		return
-	var ahead := Vector2(pos.x + LaneMap.dir(team) * 500.0, lane_offset)
 	step_towards(ahead, delta)
 
 
+## Lekronova výheň přidá minionům životy, po vyprchání zase zmizí.
+func empower(on: bool) -> void:
+	if on == empowered:
+		return
+	empowered = on
+	var k := 1.0 + Balance.FORGE_MINION_HP
+	max_hp = max_hp * k if on else max_hp / k
+	hp = hp * k if on else hp / k
+
+
 func _choose_target() -> void:
+	var walked := Arena.along(lane, team, pos)
+	ahead = Arena.lane_point(lane, team, walked + 450.0, lane_offset)
+	# V soupeřově základně hledá cíl i dál od linie.
+	var sight := SIGHT if walked < Arena.lane_length(lane) - 2600.0 else 1000.0
 	if aggro_left > 0.0 and aggro.can_be_hit() and edge_distance(aggro) < SIGHT:
 		attack_target = aggro
 		return
 	var best: Unit = null
 	var best_score := INF
 	for u in game.units:
-		if u.team == team or not u.can_be_hit():
+		if u.team == team or u.kind == Kind.MONSTER or not u.can_be_hit():
 			continue
 		var d := edge_distance(u)
-		if d > SIGHT:
+		if d > sight:
+			continue
+		# Za hrdinou do lesa neběží.
+		if u.kind == Kind.HERO and d > attack_range and Arena.lane_distance(lane, u.pos) > Arena.LANE_HALF:
 			continue
 		# Přednost mají miniony, potom stavby, hrdinové až nakonec.
 		var score := d

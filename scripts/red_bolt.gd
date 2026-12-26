@@ -50,4 +50,8 @@ func tick(delta: float) -> void:
 
 func render() -> void:
 	if node:
-		node.position = LaneMap.to_world(prev.lerp(pos, Engine.get_physics_interpolation_fraction()), 1.1)
+		node.position = Arena.to_world(prev.lerp(pos, Engine.get_physics_interpolation_fraction()), 1.1)
+
+
+func place() -> Vector2:
+	return pos

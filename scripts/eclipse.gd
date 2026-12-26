@@ -33,3 +33,7 @@ func tick(delta: float) -> void:
 	if age >= a["pull_time"]:
 		done = true
 		game.fx.eclipse_burst(center)
+
+
+func place() -> Vector2:
+	return center

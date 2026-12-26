@@ -24,6 +24,10 @@ var assists := 0
 var streak := 0                ## zabití rychle po sobě
 var last_kill_time := -1000.0
 var respawn_left := 0.0
+var blue_left := 0.0           ## posílení z velkých táborů
+var red_left := 0.0
+var hurt_by := {}              ## kdo ho nedávno zranil, kvůli asistencím
+var last_fight := {}           ## kdy naposledy zranil který tábor
 
 var has_dest := false
 var dest := Vector2.ZERO
@@ -150,15 +154,18 @@ func tick(delta: float) -> void:
 		respawn_left -= delta
 		if respawn_left <= 0.0:
 			_respawn()
+	blue_left = maxf(0.0, blue_left - delta)
+	red_left = maxf(0.0, red_left - delta)
+	var haste := 1.0 + (Balance.BLUE_COOLDOWN if blue_left > 0.0 else 0.0)
 	for s: String in SLOTS:
-		cooldowns[s] = maxf(0.0, cooldowns[s] - delta)
+		cooldowns[s] = maxf(0.0, cooldowns[s] - delta * haste)
 	if not alive:
 		return
 	if seen_items != items and game.sees(1 - team, self):
 		seen_items = items.duplicate()
 	super(delta)
 	var heal := regen()
-	if pos.distance_to(LaneMap.spawn_point(team)) < 700.0:
+	if pos.distance_to(Arena.spawn_point(team)) < 700.0:
 		heal += max_hp * Balance.BASE_HEAL
 	hp = minf(max_hp, hp + heal * delta)
 	if untargetable:
@@ -186,14 +193,16 @@ func _follow_orders(delta: float) -> void:
 		if in_attack_range(attack_target):
 			try_attack(attack_target)
 		else:
-			step_towards(attack_target.pos, delta)
+			walk_to(attack_target.pos, delta)
 	elif has_dest:
-		if step_towards(dest, delta):
+		if walk_to(dest, delta):
 			has_dest = false
 
 
 func on_death(_killer: Unit) -> void:
 	deaths += 1
+	blue_left = 0.0
+	red_left = 0.0
 	respawn_left = Balance.RESPAWN_BASE + Balance.RESPAWN_PER_LEVEL * level
 	order_stop()
 	cast_left = 0.0
@@ -207,7 +216,7 @@ func _respawn() -> void:
 	hp = max_hp
 	slow_left = 0.0
 	mark_left = 0.0
-	pos = LaneMap.spawn_point(team)
+	pos = Arena.spawn_point(team)
 	prev_pos = pos
-	facing = Vector2(LaneMap.dir(team), 0.0)
+	facing = Arena.forward(team)
 	game.on_respawn(self)

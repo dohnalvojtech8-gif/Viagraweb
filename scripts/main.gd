@@ -36,11 +36,13 @@ func build() -> void:
 	game.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(game)
 	game.setup(false)
-	var mine := game.heroes[Game.BLUE] as DarkHorn
-	var foe := game.heroes[Game.RED] as DarkHorn
+	var mine := game.hero_of(Game.BLUE, "Midlaner")
 	game.player = mine
 	fog.game = game
-	game.controllers = [Bot.new(game, foe, mine, randi())]
+	world.watch(game)
+	for h in game.heroes:
+		if h != mine:
+			game.controllers.append(Bot.new(game, h as DarkHorn, randi()))
 	game.match_over.connect(_on_match_over)
 
 	camera = CameraRig.new()
@@ -114,7 +116,7 @@ func _on_match_over(winner: int) -> void:
 	hud.scoreboard.visible = false
 	camera.edge_pan = false
 	camera.locked = false
-	camera.snap_to(LaneMap.to_world(game.cores[1 - winner].pos))
+	camera.snap_to(Arena.to_world(game.cores[1 - winner].pos))
 	camera.shake(0.5)
 	await get_tree().create_timer(2.6).timeout
 	menu.show_end(winner == game.player.team, game.player, game.time)

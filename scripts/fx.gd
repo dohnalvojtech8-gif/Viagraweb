@@ -38,6 +38,18 @@ func marker(mode: int, color: Color, energy := 1.0) -> MeshInstance3D:
 	return i
 
 
+## Efekt v mlze nebo daleko od kamery nemá smysl ukazovat.
+func shown(at: Vector2) -> bool:
+	if game.headless:
+		return false
+	if game.player == null:
+		return true
+	var eye := get_viewport().get_camera_3d()
+	if eye and Arena.to_logic(eye.global_position).distance_to(at) > 3600.0:
+		return false
+	return game.can_see_place(game.player.team, at)
+
+
 func _hold(n: Node3D, at: Vector3) -> Node3D:
 	n.position = at
 	add_child(n)
@@ -45,10 +57,10 @@ func _hold(n: Node3D, at: Vector3) -> Node3D:
 
 
 func wave(at: Vector2, radius: float, color: Color, time := 0.45, energy := 2.0) -> void:
-	if game.headless:
+	if not shown(at):
 		return
 	var w := marker(3, color, energy)
-	_hold(w, LaneMap.to_world(at, 0.07))
+	_hold(w, Arena.to_world(at, 0.07))
 	w.scale = Vector3.ONE * radius * 0.01
 	var t := create_tween()
 	t.tween_method(func(v: float) -> void: w.material_override.set_shader_parameter("progress", v), 0.05, 1.0, time).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
@@ -56,7 +68,7 @@ func wave(at: Vector2, radius: float, color: Color, time := 0.45, energy := 2.0)
 
 
 func burst(at: Vector3, color: Color, amount := 14, power := 4.0, size := 0.09, time := 0.45, glow := 3.0) -> void:
-	if game.headless:
+	if not shown(Arena.to_logic(at)):
 		return
 	var p := CPUParticles3D.new()
 	p.one_shot = true
@@ -86,7 +98,7 @@ func burst(at: Vector3, color: Color, amount := 14, power := 4.0, size := 0.09, 
 
 
 func flash(at: Vector3, color: Color, reach := 4.0, energy := 5.0, time := 0.25) -> void:
-	if game.headless:
+	if not shown(Arena.to_logic(at)):
 		return
 	var l := OmniLight3D.new()
 	l.light_color = color
@@ -119,7 +131,7 @@ func orb(caster: Unit) -> Node3D:
 		tail.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		tail.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		Models.add(n, Models.tube([Vector3(0, 0, -size), Vector3.ZERO, Vector3(0, 0, size * 11.0)], [0.0, size * 1.5, 0.0], 8), tail).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_hold(n, LaneMap.to_world(caster.pos, caster.height * 0.6))
+	_hold(n, Arena.to_world(caster.pos, caster.height * 0.6))
 	return n
 
 
@@ -150,7 +162,7 @@ func red_bolt(direction: Vector2, at: Vector2) -> Node3D:
 	l.omni_range = 5.0
 	l.light_energy = 4.0
 	n.add_child(l)
-	_hold(n, LaneMap.to_world(at, 1.1))
+	_hold(n, Arena.to_world(at, 1.1))
 	return n
 
 
@@ -187,7 +199,7 @@ func blue_field(center: Vector2) -> Node3D:
 		var rock := Models.add(n, Models.prism(0.02, 0.1 + 0.05 * (i % 3), 0.35, 5), Models.mat(BLUE, 0.4, 0.0, 1.6),
 			Vector3(sin(ang), 0, cos(ang)) * (1.0 + 0.45 * (i % 3)) + Vector3(0, 1.6, 0), Vector3(PI, 0, 0))
 		stones.append(rock)
-	_hold(n, LaneMap.to_world(center))
+	_hold(n, Arena.to_world(center))
 	var t := create_tween()
 	swirl.scale *= 0.3
 	t.tween_property(swirl, "scale", Vector3.ONE * a["radius"] * 0.01, a["delay"]).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -195,8 +207,8 @@ func blue_field(center: Vector2) -> Node3D:
 		t.parallel().tween_property(rock, "position:y", 0.15, a["delay"]).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	t.tween_callback(func() -> void:
 		wave(center, a["radius"] * 1.15, BLUE, 0.45, 2.5)
-		burst(LaneMap.to_world(center, 0.3), Color(0.5, 0.75, 1.0), 26, 6.5, 0.08, 0.5)
-		flash(LaneMap.to_world(center, 1.0), BLUE, 6.0, 6.0, 0.3)
+		burst(Arena.to_world(center, 0.3), Color(0.5, 0.75, 1.0), 26, 6.5, 0.08, 0.5)
+		flash(Arena.to_world(center, 1.0), BLUE, 6.0, 6.0, 0.3)
 		if game.player and center.distance_to(game.player.pos) < 1300.0:
 			game.impact.emit(0.06))
 	return n
@@ -222,7 +234,7 @@ func eclipse(center: Vector2) -> Node3D:
 	l.light_energy = 5.0
 	l.position.y = 2.0
 	n.add_child(l)
-	_hold(n, LaneMap.to_world(center))
+	_hold(n, Arena.to_world(center))
 	var time: float = a["pull_time"]
 	var t := ball.create_tween()
 	t.tween_property(ball, "scale", Vector3.ONE * 1.15, time * 0.8).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -234,14 +246,14 @@ func eclipse(center: Vector2) -> Node3D:
 func eclipse_burst(center: Vector2) -> void:
 	if game.headless:
 		return
-	var at := LaneMap.to_world(center, 1.4)
+	var at := Arena.to_world(center, 1.4)
 	burst(at, RED, 30, 10.0, 0.13, 0.6)
 	burst(at, BLUE, 30, 10.0, 0.13, 0.6)
 	flash(at, VIOLET, 12.0, 14.0, 0.45)
 	var reach: float = Balance.ABILITIES["R"]["radius"]
 	wave(center, reach * 1.25, VIOLET, 0.55, 3.0)
 	wave(center, reach * 0.8, Color(1.0, 0.85, 1.0), 0.3, 3.0)
-	burst(LaneMap.to_world(center, 0.4), Color(0.25, 0.22, 0.32), 26, 9.0, 0.2, 0.8, 0.05)
+	burst(Arena.to_world(center, 0.4), Color(0.25, 0.22, 0.32), 26, 9.0, 0.2, 0.8, 0.05)
 	if game.player and center.distance_to(game.player.pos) < 1300.0:
 		game.impact.emit(0.32)
 
@@ -249,18 +261,18 @@ func eclipse_burst(center: Vector2) -> void:
 # --- Ostatní ---
 
 func shadow_burst(at: Vector2) -> void:
-	burst(LaneMap.to_world(at, 0.8), Color(0.1, 0.03, 0.2), 26, 3.5, 0.2, 0.6, 0.5)
+	burst(Arena.to_world(at, 0.8), Color(0.1, 0.03, 0.2), 26, 3.5, 0.2, 0.6, 0.5)
 	wave(at, 160.0, VIOLET, 0.4, 1.4)
 
 
 ## Stín, který za sebou nechá Pohlcení.
 func shadow_trail(at: Vector2) -> void:
-	burst(LaneMap.to_world(at, 0.7), Color(0.16, 0.05, 0.32), 12, 1.6, 0.26, 0.55, 0.8)
+	burst(Arena.to_world(at, 0.7), Color(0.16, 0.05, 0.32), 12, 1.6, 0.26, 0.55, 0.8)
 
 
 func level_up(h: Hero) -> void:
 	wave(h.pos, 220.0, Color(1.0, 0.72, 0.3, 0.7), 0.7, 1.2)
-	burst(LaneMap.to_world(h.pos, 0.4), Color(1.0, 0.8, 0.35), 18, 6.0, 0.06, 0.8)
+	burst(Arena.to_world(h.pos, 0.4), Color(1.0, 0.8, 0.35), 18, 6.0, 0.06, 0.8)
 
 
 func hero_death(h: Hero) -> void:
@@ -273,7 +285,7 @@ func order_ping(at: Vector2, attack: bool) -> void:
 
 
 func minion_death(u: Unit) -> void:
-	burst(u.visual_position() + Vector3(0, 0.6, 0), Models.TEAM[u.team], 10, 3.5, 0.08, 0.45)
+	burst(u.visual_position() + Vector3(0, u.height * 0.5, 0), Models.TEAM[u.team], 10, 3.5, 0.08, 0.45)
 	# Poslední rána minionem mrští.
 	var t := u.create_tween()
 	var away := Vector3(u.hit_dir.x, 0, u.hit_dir.y) * 1.3
@@ -296,3 +308,12 @@ func collapse(u: Unit) -> void:
 	var t := u.create_tween()
 	t.tween_property(u.model, "position:y", -4.6 if u.kind == Unit.Kind.TOWER else -3.6, 1.1).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	t.parallel().tween_property(u.model, "rotation:z", 0.16, 1.1)
+
+
+## Úder Lekrona do země.
+func slam(at: Vector2, radius: float) -> void:
+	wave(at, radius, Color(1.0, 0.5, 0.15), 0.5, 3.0)
+	burst(Arena.to_world(at, 0.3), Color(1.0, 0.45, 0.1), 40, 9.0, 0.16, 0.8)
+	burst(Arena.to_world(at, 0.3), Color(0.25, 0.2, 0.2), 30, 7.0, 0.28, 0.9, 0.05)
+	if not game.headless and game.player and at.distance_to(game.player.pos) < 1500.0:
+		game.impact.emit(0.3)
