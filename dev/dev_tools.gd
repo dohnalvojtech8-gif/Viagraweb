@@ -395,8 +395,8 @@ func _check_jungle(g: Game, a: DarkHorn, b: DarkHorn) -> void:
 	a.hp = a.max_hp
 	g.look()
 	a.order_attack(giant)
-	_run(g, 1.5)
-	_expect("Lekron se brání", giant.attack_target == a)
+	_run(g, 3.0)
+	_expect("Lekron se brání i střelcům", a.hp < a.max_hp - 90.0, str(a.hp))
 	giant.hp = 1.0
 	g.deal(a, giant, 5.0)
 	var tower := g.tower(1, "mid", 0)

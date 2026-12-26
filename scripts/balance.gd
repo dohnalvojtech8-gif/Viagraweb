@@ -96,7 +96,7 @@ const MONSTERS := {                  # [N]
 	"blue": {"count": 1, "hp": 1000.0, "damage": 16.0, "period": 1.6, "range": 130.0, "speed": 340.0, "radius": 85.0, "gold": 100.0, "xp": 205.0},
 	"red": {"count": 1, "hp": 1000.0, "damage": 16.0, "period": 1.6, "range": 130.0, "speed": 340.0, "radius": 85.0, "gold": 100.0, "xp": 205.0},
 	"wanderer": {"count": 1, "hp": 900.0, "damage": 0.0, "period": 9.0, "range": 0.0, "speed": 110.0, "radius": 75.0, "gold": 70.0, "xp": 100.0},
-	"lekron": {"count": 1, "hp": 9000.0, "damage": 120.0, "period": 2.4, "range": 260.0, "speed": 0.0, "radius": 190.0, "gold": 150.0, "xp": 300.0},
+	"lekron": {"count": 1, "hp": 9000.0, "damage": 120.0, "period": 2.4, "range": 700.0, "speed": 0.0, "radius": 190.0, "gold": 150.0, "xp": 300.0},
 }
 const BUFF_TIME := 90.0              # [S] modré i rudé posílení
 const BLUE_COOLDOWN := 0.10          # [S] o kolik rychleji se obnovují schopnosti
@@ -116,7 +116,7 @@ const VENT_DAMAGE := 0.03            # [S] celý tým, za každý výtrysk
 
 const LEKRON_START := 1200.0         # [S]
 const LEKRON_RESPAWN := 360.0        # [N]
-const LEKRON_SLAM := 420.0           # [N] dosah úderu do země
+const LEKRON_SLAM := 950.0           # [N] dosah úderu do země
 const FORGE_TIME := 120.0            # [S] Lekronova výheň
 const FORGE_ATTACK := 0.04           # [S] základní útoky hrdinů
 const FORGE_MINION_HP := 0.20        # [S]
