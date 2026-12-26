@@ -81,7 +81,7 @@ func _simulate(seed_: int) -> void:
 func _report(g: Game) -> void:
 	var line := "  %2d min, věže %d/%d:" % [int(g.time / 60.0), _towers(g, 0), _towers(g, 1)]
 	for h in g.heroes:
-		line += " %s%s L%d %d-%d-%d m%d" % ["| " if h == g.heroes[5] else "", h.role.left(3), h.level, h.kills, h.deaths, h.assists, h.minion_kills]
+		line += " %s%s L%d %d-%d-%d m%d z%d" % ["| " if h == g.heroes[5] else "", h.role.left(3), h.level, h.kills, h.deaths, h.assists, h.minion_kills, roundi(h.gold)]
 	print(line)
 
 
