@@ -254,6 +254,22 @@ def show(path, out, height=2.0, spin=0.0, b=None, wide=1.1):
     pic.save(out)
 
 
+def cape(v, W, b, top, bottom, back, side=None, bones=4):
+    """Plášť dostane vlastní kosti plast_0 až 3, hra s nimi vlní. Patří k němu všechno za rovinou z = back
+    (dvojice: nahoře, dole), případně jen část podle side(v)."""
+    y = np.linspace(top, bottom, bones + 1)
+    for i in range(bones):
+        b._add("plast_%d" % i, "spine_03" if i == 0 else "plast_%d" % (i - 1), (0, y[i], np.interp(i, [0, bones], back) - 0.04))
+    s = np.clip((top - v[:, 1]) / (top - bottom), 0, 1)
+    edge = back[0] + (back[1] - back[0]) * s
+    own = np.clip((edge - v[:, 2]) / 0.06 + 0.5, 0, 1) * np.clip((top - v[:, 1]) / 0.12, 0, 1)
+    if side is not None:
+        own = own * side(v)
+    at = np.clip(s * bones - 0.5, 0, bones - 1)
+    C = np.maximum(0, 1 - np.abs(at[:, None] - np.arange(bones)))
+    return np.hstack([W * (1 - own[:, None]), C * own[:, None]])
+
+
 # ---------- Jednotlivé postavy ----------
 
 KLOUBY = {
@@ -268,6 +284,7 @@ KLOUBY = {
                "thigh": (0.2, 0.86, 0.0), "calf": (0.22, 0.51, 0.05), "foot": (0.235, 0.14, -0.06), "ball": (0.27, 0.04, 0.14), "tail_ball_l": (0.28, 0.03, 0.24), "tail_ball_r": (-0.28, 0.03, 0.24)}}
 JAS = {"lekron": (2.7, 1.0), "rosnar": (2.7, 1.4)}
 VYSKA = {"lekron": 5.6, "rosnar": 2.35}
+PLAST = {}                                                  # kdo má plášť a kde visí, viz cape()
 KLOUBY["rosnar"] = {k: tuple(x * VYSKA["rosnar"] / 2.0 for x in v) for k, v in KLOUBY["rosnar"].items()}
 
 
@@ -292,6 +309,8 @@ def make(who, src, out):
     v, f, uv, mat = load(src, VYSKA[who])
     b = Kostra(KLOUBY[who])
     W = weights(v, f, b)
+    if who in PLAST:
+        W = cape(v, W, b, **PLAST[who])
     weapons = None
     if hasattr(boj, who.replace("-", "_")):
         weapons = boj.arm(b, who)

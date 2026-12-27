@@ -154,6 +154,20 @@ def gore(b, k, x):
     return f
 
 
+def bite(b, k, x):
+    """Skok po kořisti: přikrčí se, odrazí předními nohami, trhne hlavou do strany. Zásah je ve 45 %."""
+    low = ease(x / 0.28) * (1 - ease((x - 0.3) / 0.1))
+    leap = ease((x - 0.3) / 0.15) * (1 - ease((x - 0.52) / 0.4))
+    shake = np.sin((x - 0.45) * 40) * ease((x - 0.44) / 0.04) * (1 - ease((x - 0.6) / 0.2))
+    f = Snimek(b, (0, (-0.16 * low + 0.1 * leap) * k, (-0.22 * low + 0.42 * leap) * k), pelvis=rot(4 * low - 15 * leap), spine_01=rot(5 * low - 6 * leap), spine_02=rot(4 * low - 2 * leap, 4 * shake),
+               neck_01=rot(14 * low - 4 * leap, 9 * shake), head=rot(-16 * low + 26 * leap, 16 * shake, 14 * shake), ocas_1=rot(-16 * leap - 8 * low, 6 * shake), ocas_2=rot(-12 * leap, 10 * shake))
+    for leg in LEGS:
+        for side in "lr":
+            front = leg == "pred"
+            f.leg(leg, side, (0, (0.42 if side == "l" else 0.3) * k * leap * front, (0.5 if side == "l" else 0.36) * k * leap * front), -30 * leap * front)
+    return f
+
+
 def wince(b, k, x):
     h = np.sin(np.pi * min(1, x * 1.6)) * (1 - x)
     j = np.sin(x * 26) * np.exp(-x * 5)
@@ -181,6 +195,7 @@ def fall(b, k, x, low):
     return f
 
 
+UTOK = {"trk": gore, "kous": bite}
 CVAL = {("zad", "l"): 0.0, ("zad", "r"): 0.12, ("pred", "l"): 0.45, ("pred", "r"): 0.58}
 KLUS = {("zad", "l"): 0.0, ("pred", "r"): 0.0, ("zad", "r"): 0.5, ("pred", "l"): 0.5}
 
@@ -195,7 +210,7 @@ def clips(b, d):
     low = d["telo"]["pelvis"][1] - d.get("sirka", 0.42)
     out = {}
     for name, length, n, pose in (("klid", 3.6, 73, lambda x: stand(b, k, x)), ("chuze", 0.9, 28, lambda x: run(b, k, x, stride * 0.75, 0.13 * k, KLUS, KLUS_ZEM, 0.3)),
-                                  ("beh", 0.52, 23, lambda x: run(b, k, x, stride, 0.24 * k, CVAL, BEH_ZEM, 1.0)), ("uder", 1.0, 41, lambda x: gore(b, k, x)),
+                                  ("beh", 0.52, 23, lambda x: run(b, k, x, stride, 0.24 * k, CVAL, BEH_ZEM, 1.0)), ("uder", 1.0, 41, lambda x: UTOK[d.get("utok", "trk")](b, k, x)),
                                   ("zasah", 0.55, 19, lambda x: wince(b, k, x)), ("smrt", 1.5, 46, lambda x: fall(b, k, x, low))):
         t = T(length, n)
         out[name] = clip(b, t, [pose(x) for x in t / length])
