@@ -25,7 +25,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(account)
 	title_font.base_font = load("res://assets/fonts/cinzel.ttf")
-	title_font.variation_opentype = {"wght": 650}
+	title_font.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 650}
 	var art := TextureRect.new()
 	art.texture = load("res://assets/uvod/vsichni-hrdinove.jpg")
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
