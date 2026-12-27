@@ -22,6 +22,7 @@ Stáhni Godot 4.8 (standardní verze), v něm zvol Import a vyber `project.godot
 | `scripts/bot.gd`, `scripts/bot_skills.gd`, `scripts/bot_shop.gd`, `scripts/team_plan.gd` | hráči řízení počítačem a jejich společný záměr |
 | `scripts/player.gd`, `scripts/camera_rig.gd` | ovládání a kamera |
 | `scripts/models.gd`, `scripts/hero_models.gd`, `scripts/hero_pose.gd`, `scripts/fx.gd`, `scripts/world.gd` | dočasné modely, efekty a prostředí |
+| `scripts/uvod.gd`, `scripts/ucet/ucet.gd` | úvodní obrazovka, přihlášení a účty přes Firebase; bez klíče `KEY` je přihlášení vypnuté |
 | `dev/` | zkoušky, do hry ke stažení se nedostanou |
 
 ## Zkoušky a sestavení
@@ -34,6 +35,8 @@ godot --headless --path . -- --dev --sim=1     # celý zápas počítače, SOLO=
 godot --headless --path . -- --dev --duels     # souboje jeden na jednoho
 PART=0 godot --path . -- --dev --effects=/tmp/fx  # efekty všech schopností, PART 0 až 2
 python3 dev/ikony/schopnosti.py                # obrázky schopností, potřebuje Chromium
+python3 dev/falesna_firebase.py 9099 &        # napodobenina Firebase pro další řádek
+godot --headless --path . dev/test_ucet.tscn   # účty a úvodní obrazovka
 godot --path . -- --dev --input                # myš a klávesy, potřebuje okno
 godot --headless --path . -- --dev --bake      # po změně tvaru mapy, pak znovu --import
 mkdir -p build/5v5
