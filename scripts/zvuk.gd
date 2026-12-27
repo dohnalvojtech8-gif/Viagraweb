@@ -18,6 +18,8 @@ static var _files := {}
 
 var _pool: Array[AudioStreamPlayer3D] = []
 var _next := 0
+var _mouths := {}                        ## hrdina a přehrávač jeho hlasu, ať nemluví přes sebe
+var _spoken := {}                        ## kdy naposled kdo promluvil
 var _last := {}
 
 
@@ -70,6 +72,35 @@ func one_of(set_: Array, at: Vector3, db := 0.0) -> void:
 	play("%s%d" % [set_[0], k], at, db)
 
 
+## Hláška hrdiny. chance: jak často ji řekne, gap: kolik sekund od poslední hlášky musí uplynout.
+func say(h: Hero, line: String, chance := 1.0, gap := 0.0, db := 0.0) -> void:
+	var now := Time.get_ticks_msec() * 0.001
+	if now - float(_spoken.get(h, -99.0)) < gap or randf() > chance:
+		return
+	var path := "res://assets/zvuky/%s/hlas/%s.ogg" % [h.hero_id, line]
+	if not ResourceLoader.exists(path):
+		return
+	var mine := h == h.game.player
+	if not mine and h.alive and (not h.game.fx.shown(h.pos) or h.visual_position().distance_to(_focus()) > FAR):
+		return
+	_spoken[h] = now
+	if logging:
+		return
+	if not _mouths.has(h):
+		var p := AudioStreamPlayer3D.new()
+		p.unit_size = 16.0
+		p.max_distance = 60.0
+		p.attenuation_filter_cutoff_hz = 20500.0
+		p.panning_strength = 0.0 if mine else 0.5
+		add_child(p)
+		_mouths[h] = p
+	var mouth: AudioStreamPlayer3D = _mouths[h]
+	mouth.stream = load(path)
+	mouth.position = h.visual_position() if not mine else _focus()
+	mouth.volume_db = db + (0.0 if mine else -4.0)
+	mouth.play()
+
+
 ## Místo na zemi uprostřed obrazovky, odtud hráč poslouchá.
 func _focus() -> Vector3:
 	var c := get_viewport().get_camera_3d()
@@ -86,6 +117,9 @@ func _process(_delta: float) -> void:
 		ear.name = "Ucho"
 		add_child(ear)
 		ear.make_current()
+	for h: Hero in _mouths:
+		if is_instance_valid(h) and h.alive:
+			_mouths[h].position = _focus() if h == h.game.player else h.visual_position()
 	var c := get_viewport().get_camera_3d()
 	if c:
 		ear.global_transform = Transform3D(c.global_basis, _focus() + Vector3(0, 6, 0))

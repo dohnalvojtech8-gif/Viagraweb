@@ -173,7 +173,21 @@ func level_up(h: Hero) -> void:
 		HeroFx.pillar(h, Vector3.ZERO, Color(1.0, 0.76, 0.32))
 
 
+## Hláška při schopnosti. Vlastní hrdina mluví častěji než ostatní, ultimátku ohlásí každý.
+func cast_line(h: Hero, slot: String) -> void:
+	var mine := h == game.player
+	if slot == "R":
+		sound.say(h, "r")
+	else:
+		sound.say(h, slot.to_lower(), 0.4 if mine else 0.2, 7.0 if mine else 14.0, -2.0)
+
+
+func kill_line(h: Hero) -> void:
+	sound.say(h, "zabiti", 1.0, 1.5)
+
+
 func hero_death(h: Hero) -> void:
+	sound.say(h, "smrt")
 	shadow_burst(h.pos)
 	wave(h.pos, 300.0, Models.TEAM[h.team], 0.8)
 

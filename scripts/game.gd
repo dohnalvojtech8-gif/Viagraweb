@@ -900,6 +900,7 @@ func _reward_hero_kill(killer: Hero, victim: Hero) -> void:
 			h.win_bet()
 	var bounty := _bounty(victim)
 	if killer:
+		show_fx("kill_line", [killer])
 		killer.forgive()
 		killer.kills += 1
 		killer.spree += 1

@@ -77,7 +77,7 @@ def arm(b, who):
         b.tail[x] = b.head[x] + [0, 0.1, 0]
     for x in ("kladivo", "cepel", "cepel_l", "sip", "perly"):
         if x in have:
-            p = {"cepel_l": "zbran_l", "sip": "zbran_l" if who == "liora" else "zbran", "perly": "spine_03"}.get(x, "zbran")
+            p = {"cepel_l": "zbran_l", "perly": "spine_03"}.get(x, "zbran")
             b._add(x, p, b.head[p])
             b.tail[x] = b.head[x] + [0, 0.1, 0]
     return have
@@ -158,8 +158,10 @@ def two_hands(b, G, hip, low=-0.34, tilt=0.0, main="r"):
 def with_grip(b, clip, how):
     """Přepočte hotový pohyb tak, aby ruce držely zbraň. how(b, t, G, hip) upraví otočení."""
     t, G, hip = world(b, clip)
-    how(b, t, G, hip)
+    own = how(b, t, G, hip) or ()
     for x in b.bones:                                      # co visí na zbrani, jde s ní
+        if x in own:
+            continue
         if b.parent[x] in ("zbran", "zbran_l"):
             G[x] = G[b.parent[x]]
         elif x == "perly":
@@ -367,6 +369,82 @@ def orsek(b):
 
 def orbs_right(b, t, G, hip):
     G["zbran"] = R.from_quat(np.tile([0, 0, 0, 1.0], (len(t), 1)))
+
+
+def taron(b):
+    """Dlouhý meč oběma rukama: široké seky, za běhu ho nese u boku."""
+    out = common(b, ("137_41", 2.8, 9.0, 3.0, 5.0), wide=0.06)
+    out["uder1"], out["uder2"] = one(b, "02_07", 8.9, 10.7, 0.52), one(b, "02_09", 3.0, 4.5, 0.52)
+    out["kouzlo"], out["velke"] = one(b, "02_07", 14.4, 16.0, 0.55), one(b, "120_03", 1.7, 3.5, 0.75)
+
+    def carry(b, t, G, hip):
+        ch, F = place(b, G, hip, "spine_01", "spine_02", "spine_03"), G["spine_03"]
+        reach(b, G, hip, "r", ch + F.apply([-0.2, -0.42, 0.36]), across=F.apply([0.25, 0.72, 0.64]))
+        two_hands(b, G, hip, -0.2)
+    return armed(b, out, lambda b, t, G, hip: two_hands(b, G, hip, -0.2), carry)
+
+
+def murgan(b):
+    """Jezevec: shrbený, ruce daleko od těla, seká drápy a vrhá se vpřed."""
+    way = {"wide": 0.2, "grip": 0.5}
+    out = common(b, ("137_41", 2.8, 9.0, 3.0, 5.0, {"hunch": 0.36, "wide": 0.28}), **way)
+    out["beh"] = slow(run(b, "127_06", 0, 1.43, 0.55, 0.85, hunch=0.22, **way), 1.12)
+    out["uder1"], out["uder2"] = one(b, "113_13", 1.5, 2.75, 0.95, look=2.05, **way), one(b, "120_02", 4.3, 5.35, 0.95, **way)
+    out["kouzlo"], out["velke"] = one(b, "120_02", 5.62, 6.6, 1.0, **way), one(b, "56_02", 20.6, 22.9, 0.9, **way)
+    return out
+
+
+def gromar(b):
+    """Hora: pomalá těžká chůze, údery pěstí, dupnutí a úder oběma rukama do země."""
+    way = {"wide": 0.24, "grip": 1.3}
+    out = common(b, ("137_41", 2.8, 9.0, 3.0, 5.0, {"hunch": 0.12}), walk=("09_01", 0, 1.2, 0.5, 0.9), **way)
+    out["klid"] = slow(out["klid"], 1.25)
+    out["navrat"] = out["klid"]
+    out["uder1"], out["uder2"] = one(b, "113_13", 1.5, 2.75, 1.1, look=2.05, **way), one(b, "02_07", 8.9, 10.7, 0.8, **way)
+    out["kouzlo"], out["velke"] = one(b, "79_01", 1.0, 3.2, 0.7, **way), one(b, "56_02", 20.6, 22.9, 1.0, **way)
+    return out
+
+
+def liora(b):
+    """Dlouhý luk: natočená bokem natáhne tětivu ke tváři a pustí. Mimo boj drží šíp nasazený a luk dole."""
+    out = common(b, ("139_02", 0.0, 7.5, 3.0, 5.0))
+    still = out["klid"]
+    for x, length in (("uder1", 0.8), ("uder2", 0.8), ("kouzlo", 0.85), ("velke", 0.9)):
+        out[x] = piece(still, length)
+    TOP = ("clavicle", "upperarm", "lowerarm", "hand", "middle_01")
+
+    def bow(shoot, low):
+        def f(b, t, G, hip):
+            n, p = len(t), t / t[-1]
+            ease = lambda a, c: np.clip((p - a) / (c - a), 0, 1) ** 2 * (3 - 2 * np.clip((p - a) / (c - a), 0, 1))
+            up = ease(0, 0.16) * (1 - ease(0.72, 1)) if shoot else np.zeros(n)
+            draw = ease(0.08, 0.36) * (p < 0.4) if shoot else np.zeros(n)
+            loose = np.where(p >= 0.4, np.exp(-(p - 0.4) / 0.12), 0) if shoot else np.zeros(n)
+            for x in b.bones:                               # hrudník bokem, levé rameno k cíli
+                a = {"spine_01": 0.25, "spine_02": 0.6, "spine_03": 1.0}.get(x, 1.0 if x[:-2] in TOP else 0)
+                if a:
+                    G[x] = R.from_rotvec(np.stack([0 * up, -(0.35 + 0.6 * up) * a, 0 * up], -1)) * G[x]
+            u = up[:, None]
+            aim = unit(np.array([0.25, -0.75, 0.75]) * (1 - u) + np.array([0, 0.03, 1.0]) * u) if not low else np.tile(unit(np.array([0.1, -0.6, 0.8])), (n, 1))
+            limb = unit(np.array([0.75, 0.6, 0.3]) * (1 - u) + np.array([0.12, 1.0, 0.0]) * u)
+            ch = place(b, G, hip, "spine_01", "spine_02", "spine_03")
+            grip = ch + np.array([0.14, -0.42, 0.42]) * (1 - u) + np.array([0.06, 0.13, 0.72]) * u + loose[:, None] * [0.02, 0.0, 0.05]
+            reach(b, G, hip, "l", grip, across=limb, elbow=(0.9, -0.3, 0.0))
+            side = unit(np.cross(limb, aim))
+            G["zbran_l"] = R.from_matrix(np.stack([side, np.cross(aim, side), aim], -1))
+            fist(b, G, "l")
+            back = (0.24 + 0.4 * draw + 0.44 * loose)[:, None]
+            reach(b, G, hip, "r", grip - aim * back, across=np.cross(aim, side), elbow=(0.9, 0.1, -0.5))
+            fist(b, G, "r", 0.9)
+            # šíp jde od prstů pravé ruky přes luk
+            tip = hand_at(b, G, hip, "l") + aim * 0.06 - hand_at(b, G, hip, "r")
+            G["sip"] = frames(unit(tip), np.cross(aim, side))
+            G["zbran"] = G["hand_r"]
+            return ("sip",)
+        return f
+    for x, c in list(out.items()):
+        out[x] = with_grip(b, c, bow(x in ("uder1", "uder2", "kouzlo", "velke"), x == "beh")) if x != "smrt" else with_grip(b, c, swords("l"))
+    return out
 
 
 if __name__ == "__main__":

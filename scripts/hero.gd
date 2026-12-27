@@ -343,6 +343,7 @@ func _finish_cast() -> void:
 	cast_slot = ""
 	cast_left = 0.0
 	if kit.use(slot, cast_point):
+		game.show_fx("cast_line", [self, slot])
 		start_cooldown(slot)
 
 

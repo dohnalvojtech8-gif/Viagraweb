@@ -271,6 +271,21 @@ def cape(v, W, b, top, bottom, back, tint=None, color=None, bones=4):
     return np.hstack([W * (1 - own[:, None]), C * own[:, None]])
 
 
+def skirt(v, W, b, top, bottom, follow=0.62, depth=0.0):
+    """Dlouhá suknice nebo roucho: mezi nohama se netrhá, dolů jde s oběma stehny plynule, lýtka ji netahají."""
+    y = np.clip((top - v[:, 1]) / (top - bottom), 0, 1)
+    own = np.clip((top - v[:, 1]) / (0.12 * top), 0, 1) * np.clip((v[:, 1] - bottom) / 0.03 + 0.5, 0, 1)
+    arms = W[:, [b.bones.index(x + s) for x in ("upperarm_", "lowerarm_", "hand_", "middle_01_") for s in "lr"]].sum(1)
+    own = own * np.clip(1 - arms * 3, 0, 1)
+    side = np.clip(v[:, 0] / (2.2 * abs(b.head["thigh_l"][0])) * 0.5 + 0.5, 0, 1)
+    side = side * side * (3 - 2 * side)
+    S = np.zeros_like(W)
+    leg = follow * np.clip(y * 2.0, 0, 1)
+    S[:, b.bones.index("thigh_l")], S[:, b.bones.index("thigh_r")] = leg * side, leg * (1 - side)
+    S[:, b.bones.index("pelvis")] = 1 - leg
+    return W * (1 - own[:, None]) + S * own[:, None]
+
+
 # ---------- Jednotlivé postavy ----------
 
 KLOUBY = {
@@ -286,10 +301,11 @@ KLOUBY = {
 JAS = {"lekron": (1.25, 1.1), "rosnar": (1.7, 1.2)}
 VYSKA = {"lekron": 5.6, "rosnar": 2.35}
 PLAST = {}                                                  # kdo má plášť a kde visí, viz cape()
+SUKNE = {}                                                  # roucha a dlouhé kabáty: odkud kam sahají, viz skirt()
 POSUN = {}                                                  # o kolik posunout síť, aby osa těla byla v nule
 
 
-def hero(who, height, x0, trunk, arm, leg, bright=(1.1, 1.1), tails=None, cloak=None, **extra):
+def hero(who, height, x0, trunk, arm, leg, bright=(1.1, 1.1), robe=None, cloak=None, **extra):
     """Postava zadaná při výšce 2 podle obrázku z ukaz. trunk: šest kloubů (y, z) od pánve k hlavě a temeno.
     arm: klíční kost, rameno, loket, zápěstí, klouby prstů, špičky. leg: kyčel, koleno, kotník, bříško, špička. x0: osa těla."""
     k = height / 2.0
@@ -301,6 +317,8 @@ def hero(who, height, x0, trunk, arm, leg, bright=(1.1, 1.1), tails=None, cloak=
     d.update(extra)
     KLOUBY[who] = {n: tuple(q * k for q in p) for n, p in d.items()}
     VYSKA[who], POSUN[who], JAS[who] = height, x0 * k, bright
+    if robe:
+        SUKNE[who] = {"top": robe[0] * k, "bottom": robe[1] * k, **({"follow": robe[2]} if len(robe) > 2 else {})}
     if cloak:
         PLAST[who] = {n: (p if callable(p) else tuple(q * k for q in p) if isinstance(p, tuple) else p * k) for n, p in cloak.items()}
 
@@ -338,6 +356,8 @@ def make(who, src, out, photo=None):
     v[:, 0] -= POSUN.get(who, 0.0)
     b = Kostra(KLOUBY[who])
     W = weights(v, f, b)
+    if who in SUKNE:
+        W = skirt(v, W, b, **SUKNE[who])
     if who in PLAST:
         W = cape(v, W, b, tint=tint, **PLAST[who])
     weapons = None

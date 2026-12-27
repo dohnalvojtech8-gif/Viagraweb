@@ -17,17 +17,35 @@ var title_font: FontFile = load("res://assets/fonts/cinzel.ttf")
 var _font: Font
 var _hot: Array[Dictionary] = []
 var _tip_slot := ""
+var _voice := AudioStreamPlayer.new()
+var _heard := ""                         ## hrdina, který se už po vybrání ohlásil
 
 
 func _ready() -> void:
 	_font = ThemeDB.fallback_font
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_voice)
+	_heard = mine()["hero"]
 
 
 func _process(_delta: float) -> void:
 	if is_visible_in_tree():
 		queue_redraw()
+		_greet()
+
+
+## Vybraný hrdina se ohlásí svou větou. Hlídá výsledek, takže platí i pro připojeného hráče.
+func _greet() -> void:
+	var id: String = mine()["hero"]
+	if id == _heard:
+		return
+	_heard = id
+	var path := "res://assets/zvuky/%s/hlas/vyber.ogg" % id
+	_voice.stop()
+	if id != "" and ResourceLoader.exists(path):
+		_voice.stream = load(path)
+		_voice.play()
 
 
 func mine() -> Dictionary:

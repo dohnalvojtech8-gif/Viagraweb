@@ -190,6 +190,7 @@ func start() -> void:
 	menu.visible = false
 	hud.visible = true
 	game.running = true
+	game.fx.sound.say(game.player, "start")
 	camera.edge_pan = true
 	Input.mouse_mode = Input.MOUSE_MODE_CONFINED
 

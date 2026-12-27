@@ -198,6 +198,8 @@ func _order(fresh: bool) -> void:
 	if hovered and fresh:
 		hero.order_attack(hovered)
 		game.fx.order_ping(hovered.pos, true)
+		if hovered is Hero:
+			game.fx.sound.say(hero, "utok", 0.35, 12.0, -3.0)
 	else:
 		var p := _mouse_ground()
 		if not fresh and hero.attack_target != null:
@@ -205,6 +207,7 @@ func _order(fresh: bool) -> void:
 		hero.order_move(p)
 		if fresh:
 			game.fx.order_ping(hero.dest, false)
+			game.fx.sound.say(hero, ["pohyb", "pohyb2"].pick_random(), 0.25, 18.0, -3.0)
 
 
 ## Soupeř pod kurzorem, s malou tolerancí na obrazovce.
