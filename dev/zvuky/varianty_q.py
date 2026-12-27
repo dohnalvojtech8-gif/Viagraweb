@@ -5,34 +5,6 @@ from PIL import Image, ImageDraw, ImageFont
 from zdroje import *
 
 
-def rez(cislo, od, delka, vys=0.0, dobeh=.08):
-    """Kousek nahrávky, jak je. Nic než střih, výška a hladký konec."""
-    od = max(0, od)
-    y = nahravka(cislo)[int(od * R):int((od + delka) * R)].copy()
-    y = konce(y / np.abs(y).max(), .002, dobeh)
-    return vyska(y, vys) if vys else y
-
-
-def vrstvy(*v):
-    """(zvuk, začátek, hlasitost v dB)"""
-    out = np.zeros(int(max(z + len(x) / R for x, z, _ in v) * R) + 1)
-    for x, z, db in v:
-        i = int(z * R)
-        out[i:i + len(x)] += x * 10 ** (db / 20)
-    return out
-
-
-def hlasite(x, cil):
-    """Vyrovná hlasitost podle nejsilnějších 50 ms, špičky měkce zaoblí."""
-    e = np.sqrt(np.convolve(x ** 2, np.ones(2205) / 2205, "same").max())
-    return np.tanh(x * 10 ** (cil / 20) / e)
-
-
-def spicka(cislo, od, delka):
-    x = nahravka(cislo)[int(od * R):int((od + delka) * R)]
-    return od + np.argmax(np.abs(x)) / R
-
-
 bic, sekera = spicka(394099, 0, 1), spicka(386224, 0, .3)
 sip = spicka(249160, 10.38, .1)
 VERZE = {

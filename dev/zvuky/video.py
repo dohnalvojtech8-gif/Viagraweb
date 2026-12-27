@@ -5,6 +5,8 @@ from zdroje import *
 SNIMKY, ZVUKY, HLASY, VEN = sys.argv[1:5]
 # Efekty zapsala sama hra (<záběr>.json: snímek, zvuk, dB), takže sedí na snímek přesně. Ručně jsou jen hlášky.
 HLASKY = {"beh2": [(8, "pohyb")], "boj": [(58, "utok")], "q2": [(6, "q")], "w2": [(40, "vyber")], "e2": [(4, "e")], "r2": [(2, "r")]}
+if HLASY == "-":                       # jen efekty, bez hlasu
+    HLASKY = {}
 FILM = sys.argv[5].split(",") if len(sys.argv) > 5 else ["beh2", "boj", "rana", "q2", "w2", "e2", "r2"]
 
 
