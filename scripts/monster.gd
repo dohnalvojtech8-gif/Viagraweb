@@ -12,6 +12,7 @@ var returning := false
 var _stroll := Vector2.INF
 var _time := 0.0
 var _slam := 0.0
+var pose: ObrPose
 
 
 func configure(t: String, at: Vector2, minutes: float) -> void:
@@ -97,6 +98,9 @@ func _release_attack(target: Unit) -> void:
 
 func animate(delta: float) -> void:
 	if model == null:
+		return
+	if pose:
+		pose.animate(delta)
 		return
 	_time += delta
 	var body: Node3D = model.get_node("Body")

@@ -94,7 +94,7 @@ func _plant() -> void:
 
 func q(p: Vector2) -> void:
 	line("Q", p, {"kind": "vine"}, func(u: Unit) -> void:
-		game.show_fx("impact", [u, color("Q")])
+		game.show_fx("vine_hit", [u, color("Q"), val("Q", "root")])
 		if hit(u, val("Q", "damage"), "Q"):
 			u.apply_root(val("Q", "root"))
 			_held = u
@@ -124,6 +124,7 @@ func w(_p: Vector2) -> void:
 	z.on_stay = func(u: Unit, _delta: float) -> void:
 		if not pricked.has(u):
 			pricked[u] = true
+			game.show_fx("thorn_prick", [u, color("W")])
 			if hit(u, val("W", "damage"), "W"):
 				u.apply_slow(s["slow"], s["slow_time"])
 	game.add_spell(z)
@@ -155,18 +156,16 @@ func e(p: Vector2) -> void:
 		hero.cooldowns["E"] = 0.0
 		return
 	var s := hero.skill("E")
-	var b := Bond.new(hero, two[0], two[1], s["time"], {"kind": "root_bond", "color": color("E")})
+	var b := Bond.new(hero, two[0], two[1], s["time"], {"kind": "root_bond", "color": color("E"), "apart": s["apart"]})
 	b.reach = s["apart"]
 	b.on_snap = func() -> void:
 		var mid := (two[0].pos + two[1].pos) * 0.5
+		game.show_fx("root_snap", [two[0].pos, two[1].pos, color("E")])
 		for u in two:
 			var side := (u.pos - mid).normalized()
 			if hit(u, val("E", "damage"), "E"):
 				u.cancel_windup()
 				u.start_dash(mid + side * (u.radius + 15.0), 0.25)
-				game.show_fx("impact", [u, color("E")])
-	for u in two:
-		game.show_fx("impact", [u, color("E")])
 	game.add_spell(b)
 
 

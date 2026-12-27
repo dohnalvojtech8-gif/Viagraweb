@@ -77,7 +77,9 @@ func _init(h: Hero, s := "") -> void:
 	material.shader = _look
 	material.set_shader_parameter("team", Models.TEAM[h.team])
 	for m: MeshInstance3D in figure.find_children("*", "MeshInstance3D", true, false):
-		m.material_override = material
+		var own := m.mesh.surface_get_material(0) as BaseMaterial3D
+		if own == null or own.albedo_texture == null:       # postava převedená z obrázku má vlastní textury
+			m.material_override = material
 		m.layers = 1 | LAYER
 		m.custom_aabb = AABB(Vector3(-2, -0.5, -2), Vector3(4, 4, 4))
 	for bone: String in ["kladivo", "cepel", "cepel_l", "sip", "perly"]:
@@ -134,6 +136,10 @@ func animate(delta: float) -> void:
 		_busy = 0.3
 	elif hero.recall_left > 0.0:
 		_play("navrat")
+	elif hero.hp < _hp - hero.max_hp * 0.035 and not moving and _busy <= 0.1:
+		_now = ""
+		_play("zasah", 1.0, 0.05)                  # trhne sebou po silnější ráně
+		_busy = 0.8
 	elif _busy <= 0.0 or moving:
 		if moving:
 			_play("beh", clampf(hero.speed() / 335.0, 0.6, 1.8) * (1.6 if hero.dash_left > 0.0 else 1.0))

@@ -453,6 +453,8 @@ class Hero(Model):
         p = self.parts[self.under]
         p[1] = p[1][~c[p[1]].all(1)]
 
+    real = None
+
     def finish(self, path, kit, **kw):
         self.undress()
         mv = Moves()
@@ -460,6 +462,8 @@ class Hero(Model):
         for name, spec in kit.items():
             clip, opt = (spec, {}) if isinstance(spec, str) else spec
             out[name] = mv.bake(self.b, clip, **{**kw, **opt})
+        if self.real:
+            out.update(self.real(self.b))     # pohyby z nahrávek skutečných lidí
         self.save(path, out)
 
 

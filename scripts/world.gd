@@ -71,7 +71,7 @@ func _light() -> void:
 	e.ssao_radius = 0.9
 	e.ssao_intensity = 2.2
 	e.tonemap_mode = Environment.TONE_MAPPER_AGX
-	e.tonemap_exposure = 1.25
+	e.tonemap_exposure = 1.11
 	e.tonemap_white = 5.0
 	e.glow_enabled = true
 	e.glow_intensity = 0.55

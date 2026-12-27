@@ -332,35 +332,25 @@ func spell_node(look: Dictionary, motion: Dictionary, caster: Unit) -> Node3D:
 	var height := 1.1
 	match kind:
 		"vine":
-			_vine(n, color, 1.0)
-			_part(n, Models.tube([Vector3(0, 0, -0.75), Vector3(0, 0.05, -0.3), Vector3(0, 0, 0.1)], [0.0, 0.16, 0.12], 7), Models.mat(Color(0.05, 0.02, 0.08), 0.35))
-			_light(n, color, 4.5, 3.5, 0.0)
-			(n.get_node("Vine") as Node3D).scale.z = 0.05     # roste s letem hrotu, viz LineShot.render
-		"vine_bond", "root_bond":
-			_vine(n, color, 1.0, kind == "root_bond")
+			RosnarFx.hook(n, color)                             # roste s letem hrotu, viz LineShot.render
+		"vine_bond":
+			RosnarFx.vine(n, color, 1.6)
+		"root_bond":
+			RosnarFx.bond(n, color, look.get("apart", 500.0) * 0.01)
 		"thorns":
 			height = 0.0
-			_thorns(n, radius, color, motion.get("life", 3.0))
+			RosnarFx.thorns(n, radius, color, motion.get("life", 3.0))
+			_nudge(at, 0.16)
 		"stub":
 			height = 0.0
-			for i in 7:
-				var o := Vector3(sin(i * 2.4), 0, cos(i * 2.4)) * radius * sqrt((i + 0.5) / 7.0) * 0.9
-				_part(n, Models.tube([o, o + Vector3(0.06, 0.2, 0), o + Vector3(0.18, 0.3, 0.08)], [0.07, 0.05, 0.0], 5), Models.mat(Color(0.24, 0.15, 0.09), 0.9))
-				_part(n, Models.sphere(0.06), Models.mat(Color(1.0, 0.2, 0.3), 0.4, 0.0, 2.0), o + Vector3(0.18, 0.32, 0.08))
+			RosnarFx.stub(n, radius, motion.get("life", 10.0))
 		"flower":
 			height = 0.0
-			_flower(n, color, motion.get("life", 2.0))
+			RosnarFx.flower(n, color, motion.get("life", 2.0))
+			_nudge(at, 0.2)
 		"seedling":
 			height = 0.0
-			var ground := marker(0, color, 1.5)
-			ground.scale = Vector3.ONE * radius
-			ground.material_override.set_shader_parameter("fill", 0.12)
-			n.add_child(ground)
-			_part(n, Models.sphere(0.24, 0.8), Models.mat(Color(0.32, 0.18, 0.08), 0.7), Vector3(0, 0.16, 0))
-			_part(n, Models.tube([Vector3(0, 0.3, 0), Vector3(0.05, 0.6, 0), Vector3(0, 0.85, 0.05)], [0.045, 0.035, 0.02], 6), Models.mat(Color(0.3, 0.6, 0.2), 0.7))
-			for side: float in [-1.0, 1.0]:
-				_part(n, Models.tube([Vector3(0, 0.75, 0), Vector3(0.17 * side, 0.95, 0), Vector3(0.4 * side, 0.92, 0)], [0.02, 0.1, 0.0], 6), Models.mat(Color(0.4, 0.85, 0.25), 0.6, 0.0, 0.5))
-			_light(n, color, 4.0, 2.0, 0.8)
+			RosnarFx.seedling(n, radius, color)
 		"spear", "arrow", "shell", "bullet", "chain", "curse", "pearl", "cannon":
 			_projectile(n, kind, color)
 		"quake":
@@ -443,98 +433,61 @@ func spell_node(look: Dictionary, motion: Dictionary, caster: Unit) -> Node3D:
 	return n
 
 
-const VINE := 4.0      ## délka nenataženého úponku v metrech
-
-
-## Zkroucený úponek podél osy z, skutečnou délku dostane měřítkem.
-func _vine(n: Node3D, color: Color, size: float, wood := false) -> void:
-	var stem := Models.pivot(n, "Vine")
-	var skin := Models.mat(Color(0.2, 0.12, 0.07) if wood else color.darkened(0.8), 0.35, 0.0, 0.2)
-	for s in 3:
-		var pts: Array[Vector3] = []
-		var radii: Array[float] = []
-		for i in 33:
-			var t := i / 32.0
-			var a := t * 16.0 + s * TAU / 3.0
-			pts.append(Vector3(sin(a), cos(a), 0) * 0.15 * size * (0.75 + 0.25 * sin(t * PI)) + Vector3(0, 0, t * VINE))
-			radii.append(0.085 * size)
-		_part(stem, Models.tube(pts, radii, 6), skin)
-	_part(stem, Models.tube([Vector3.ZERO, Vector3(0, 0, VINE * 0.5), Vector3(0, 0, VINE)], [0.2 * size, 0.3 * size, 0.2 * size], 9), _glow(color, 0.1))
-
-
 ## Natáhne pouto mezi dvě místa.
 func stretch(n: Node3D, from: Vector3, to: Vector3) -> void:
 	from.y += 1.1
 	to.y += 1.1
 	n.position = from
-	if from.distance_to(to) > 0.05:
+	var len := from.distance_to(to)
+	if len > 0.05:
 		n.basis = Basis.looking_at(from - to)
-		n.scale = Vector3(1, 1, from.distance_to(to) / VINE)
-
-
-func _thorns(n: Node3D, radius: float, color: Color, time: float) -> void:
-	var ground := marker(0, color, 1.6)
-	ground.scale = Vector3.ONE * radius
-	ground.material_override.set_shader_parameter("fill", 0.03)
-	n.add_child(ground)
-	var bark := Models.mat(Color(0.33, 0.19, 0.12), 0.85)
-	var tip := Models.mat(Color(0.62, 0.38, 0.27), 0.5)
-	for i in 26:
-		var o := Vector3(sin(i * 2.4), 0, cos(i * 2.4)) * radius * sqrt((i + 1.0) / 26.0) * 0.95
-		var tall := 1.1 + 1.0 * fposmod(i * 0.618, 1.0)
-		var lean := Vector3(sin(i * 1.7), 0, cos(i * 1.7)) * 0.4
-		var spike := Models.pivot(n, "T%d" % i, o + Vector3(0, -tall - 0.3, 0))
-		_part(spike, Models.tube([Vector3(0, -0.2, 0), lean * 0.25 + Vector3(0, tall * 0.45, 0), lean + Vector3(0, tall, 0)], [0.24, 0.15, 0.0], 6), bark)
-		_part(spike, Models.tube([lean * 0.62 + Vector3(0, tall * 0.7, 0), lean * 1.02 + Vector3(0, tall * 1.02, 0)], [0.1, 0.0], 6), tip)
-		_part(spike, Models.tube([lean * 0.3 + Vector3(0, tall * 0.4, 0), lean * -0.5 + Vector3(0, tall * 0.62, 0)], [0.06, 0.0], 5), tip)
-		var t := spike.create_tween()
-		t.tween_property(spike, "position:y", 0.0, 0.16).set_delay(o.length() * 0.03).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
-		t.tween_interval(maxf(0.1, time - 0.5))
-		t.tween_property(spike, "position:y", -tall - 0.3, 0.3)
-
-
-## Obří květ s tlamou: vyrazí ze země, rozevře se a zase uvadne.
-func _flower(n: Node3D, color: Color, time: float) -> void:
-	var stem := Models.mat(Color(0.2, 0.26, 0.1), 0.8)
-	var petal := Models.mat(Color(0.34, 0.015, 0.04), 0.5, 0.0, 0.2)
-	var bloom := Models.pivot(n, "Bloom")
-	for i in 3:
-		var a := TAU * i / 3.0
-		_part(bloom, Models.tube([Vector3(sin(a), -0.05, cos(a)) * 0.6, Vector3(sin(a + 1.2) * 0.16, 0.8, cos(a + 1.2) * 0.16), Vector3(0, 1.7, 0)], [0.17, 0.12, 0.09], 7), stem)
-	for i in 7:
-		var arm := Models.pivot(bloom, "Petal%d" % i, Vector3(0, 1.7, 0))
-		arm.rotation = Vector3(-0.1, TAU * i / 7.0, 0)
-		var leaf := _part(arm, Models.tube([Vector3(0, 0, 0), Vector3(0, 0.45, 0.35), Vector3(0, 0.75, 0.95), Vector3(0, 0.6, 1.5)], [0.12, 0.42, 0.36, 0.0], 8), petal)
-		leaf.scale.y = 0.8
-		arm.create_tween().tween_property(arm, "rotation:x", 0.45, 0.35).set_delay(0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	var maw := ShaderMaterial.new()
-	maw.shader = load("res://shaders/dark_sphere.gdshader")
-	_part(bloom, Models.sphere(0.4), maw, Vector3(0, 2.0, 0))
-	for i in 10:
-		var o := Vector3(sin(TAU * i / 10.0), 0, cos(TAU * i / 10.0))
-		_part(bloom, Models.tube([o * 0.42 + Vector3(0, 2.1, 0), o * 0.3 + Vector3(0, 2.55, 0)], [0.07, 0.0], 5), Models.mat(Color(0.9, 0.82, 0.65), 0.5))
-	_light(n, color, 7.0, 4.0, 2.2)
-	bloom.scale = Vector3.ONE * 0.05
-	var t := bloom.create_tween()
-	t.tween_property(bloom, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	t.tween_interval(maxf(0.1, time - 0.65))
-	t.tween_property(bloom, "scale", Vector3.ONE * 0.05, 0.3)
+	RosnarFx.reach(n, len)
+	if n.has_meta("cuffs"):
+		var cuffs: Array = n.get_meta("cuffs")
+		(cuffs[0] as Node3D).global_position = from
+		(cuffs[1] as Node3D).global_position = to
 
 
 ## Květ vyšlehne úponkem po soupeři.
 func lash(from: Vector2, u: Unit, color: Color) -> void:
-	if shown(from) or shown(u.pos):
-		var n := Node3D.new()
-		_vine(n, color, 1.3)
-		_hold(n, Arena.to_world(from, 0.0))
-		var t := n.create_tween()
-		t.tween_method(func(k: float) -> void:
-			if is_instance_valid(u):
-				var start := Arena.to_world(from, 1.0)
-				stretch(n, start, start.lerp(u.visual_position(), k)), 0.02, 1.0, 0.12)
-		t.tween_interval(0.35)
-		t.tween_callback(n.queue_free)
-	roots(u.pos, 110.0, color)
+	if not shown(from) and not shown(u.pos):
+		return
+	var n := Node3D.new()
+	RosnarFx.vine(n, color, 1.7)
+	_hold(n, Arena.to_world(from, 0.0))
+	var start := Arena.to_world(from, 1.6)
+	var t := n.create_tween()
+	t.tween_method(func(k: float) -> void:
+		if is_instance_valid(u):                            # švihne obloukem shora
+			var to := start.lerp(u.visual_position(), k)
+			to.y += sin(k * PI) * 2.4
+			stretch(n, start, to), 0.02, 1.0, 0.14).set_ease(Tween.EASE_IN)
+	t.tween_callback(func() -> void:
+		if is_instance_valid(u):
+			RosnarFx.lash_hit(self, u.visual_position(), u.radius * 0.01, u.height, color)
+			_nudge(u.pos, 0.16))
+	t.tween_interval(0.5)
+	t.tween_method(func(k: float) -> void:
+		if is_instance_valid(u):
+			stretch(n, start, start.lerp(u.visual_position(), k)), 1.0, 0.02, 0.18)
+	t.tween_callback(n.queue_free)
+
+
+func vine_hit(u: Unit, color: Color, time: float) -> void:
+	if shown(u.pos):
+		RosnarFx.hook_hit(self, u.visual_position(), u.radius * 0.01, u.height, time, color)
+		_nudge(u.pos, 0.12)
+
+
+func thorn_prick(u: Unit, color: Color) -> void:
+	if shown(u.pos):
+		RosnarFx.prick(self, u.visual_position(), u.height, color)
+
+
+func root_snap(a: Vector2, b: Vector2, color: Color) -> void:
+	if shown(a) or shown(b):
+		RosnarFx.snap(self, Arena.to_world(a, 1.1), Arena.to_world(b, 1.1), color)
+		_nudge((a + b) * 0.5, 0.2)
 
 
 func bloom(at: Vector2, color: Color) -> void:
@@ -639,42 +592,43 @@ func _nudge(at: Vector2, amount: float) -> void:
 
 
 ## Seknutí: rychle se rozevře srpek světla.
-func arc(at: Vector2, dir: Vector2, reach: float, angle: float, color: Color) -> void:
+func arc(at: Vector2, dir: Vector2, reach: float, angle: float, color: Color, claws := 0.0, tilt := 0.0) -> void:
 	if not shown(at):
 		return
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var r := reach * 0.01
-	var steps := 18
+	var steps := 28
 	var half := deg_to_rad(angle * 0.5)
 	for i in steps + 1:
-		var a := lerpf(-half, half, float(i) / steps)
-		var thin := sin(PI * i / steps)
-		for k: float in [r * (1.0 - 0.45 * thin), r]:
-			st.set_color(Color(1, 1, 1, thin))
-			st.add_vertex(Vector3(sin(a) * k, 0, -cos(a) * k))
+		var u := float(i) / steps
+		var a := lerpf(half, -half, u)
+		var thin := sin(PI * u)
+		for k: float in [0.0, 1.0]:
+			var q := lerpf(r * (1.0 - 0.6 * thin), r, k)
+			st.set_uv(Vector2(u, k))
+			st.add_vertex(Vector3(sin(a) * q, (k - 0.5) * 0.3 * thin, -cos(a) * q))
 	for i in steps:
 		var v := i * 2
 		for j: int in [v, v + 1, v + 2, v + 2, v + 1, v + 3]:
 			st.add_index(j)
-	var m := _glow(color, 0.9, 2.2)
-	m.vertex_color_use_as_albedo = true
+	var m := Vfx.shader("sek", {"color": color, "progress": 0.0, "claws": claws, "seed": randf()})
 	var n := Node3D.new()
 	_part(n, st.commit(), m)
-	n.rotation.y = atan2(-dir.x, -dir.y)
-	_hold(n, Arena.to_world(at, 0.9))
+	n.rotation = Vector3(0, atan2(-dir.x, -dir.y), tilt)
+	_hold(n, Arena.to_world(at, 1.15))
+	Vfx.particles(n, Vector3(0, 0, -r * 0.8), Vfx.SPARK, {"amount": 16, "life": 0.35, "speed": Vector2(2, 7), "ball": 0.3, "size": Vector2(0.08, 0.22), "color": color.lightened(0.4), "end": color, "energy": 4.0, "along": true, "stretch": 2.6, "delay": 0.06})
 	var t := n.create_tween()
-	n.scale = Vector3.ONE * 0.55
-	t.tween_property(n, "scale", Vector3.ONE, 0.1).set_ease(Tween.EASE_OUT)
-	t.parallel().tween_property(n, "rotation:y", n.rotation.y - 0.35, 0.22)
-	t.tween_property(m, "albedo_color:a", 0.0, 0.14)
+	t.tween_property(m, "shader_parameter/progress", 1.0, 0.34).set_ease(Tween.EASE_OUT)
+	t.tween_interval(0.2)
 	t.tween_callback(n.queue_free)
-	flash(Arena.to_world(at + dir * reach * 0.5, 1.0), color, 4.0, 4.0, 0.15)
+	flash(Arena.to_world(at + dir * reach * 0.5, 1.0), color, 4.0, 2.5, 0.15)
 
 
 ## Základní útok zblízka.
 func swing(h: Hero, at: Vector2, color: Color) -> void:
-	arc(h.pos, (at - h.pos).normalized(), minf(h.pos.distance_to(at) + 40.0, 330.0), 80.0, color)
+	var plant := h.hero_id in ["rosnar", "murgan"]
+	arc(h.pos, (at - h.pos).normalized(), minf(h.pos.distance_to(at) + 60.0, 330.0), 105.0, color, 4.0 if plant else 0.0, randf_range(-0.6, 0.6))
 
 
 func beam(from: Vector2, to: Vector2, color: Color, width: float) -> void:
@@ -704,10 +658,16 @@ func tracer(from: Unit, to: Unit, color: Color) -> void:
 
 ## Stopa za hrdinou při skoku.
 func trail(h: Unit, time: float, color: Color) -> void:
-	for i in clampi(int(time / 0.05), 2, 14):
-		get_tree().create_timer(i * 0.05).timeout.connect(func() -> void:
-			if is_instance_valid(h):
-				burst(h.visual_position() + Vector3(0, 0.7, 0), color, 7, 1.6, 0.14, 0.45, 1.6))
+	if not shown(h.pos):
+		return
+	var o := {"amount": 40, "life": 0.5, "ball": 0.45, "speed": Vector2(0.2, 1.6), "gravity": Vector3(0, -1, 0), "size": Vector2(0.1, 0.26), "color": color.lightened(0.3), "end": color, "energy": 4.0, "along": true, "stretch": 2.2, "once": false}
+	var both: Array[GPUParticles3D] = [Vfx.particles(h, Vector3(0, 0.9, 0), Vfx.SPARK, o),
+		Vfx.smoke(h, Vector3(0, 0.6, 0), {"amount": 22, "life": 0.6, "ball": 0.3, "speed": Vector2(0.1, 0.6), "size": Vector2(0.8, 1.6), "color": Color(1, 1, 1, 0.4), "once": false})]
+	for p in both:
+		var t := p.create_tween()
+		t.tween_property(p, "emitting", false, 0.0).set_delay(maxf(0.1, time))
+		t.tween_interval(0.9)
+		t.tween_callback(p.queue_free)
 
 
 func geyser(at: Vector2, radius: float, color: Color) -> void:
@@ -881,8 +841,7 @@ func collapse(u: Unit) -> void:
 
 ## Úder Lekrona do země.
 func slam(at: Vector2, radius: float) -> void:
-	wave(at, radius, Color(1.0, 0.5, 0.15), 0.5, 3.0)
-	burst(Arena.to_world(at, 0.3), Color(1.0, 0.45, 0.1), 40, 9.0, 0.16, 0.8)
-	burst(Arena.to_world(at, 0.3), Color(0.25, 0.2, 0.2), 30, 7.0, 0.28, 0.9, 0.05)
+	if shown(at):
+		ObrPose.slam(self, Arena.to_world(at), radius * 0.01)
 	if not game.headless and game.player and at.distance_to(game.player.pos) < 1500.0:
 		game.impact.emit(0.3)

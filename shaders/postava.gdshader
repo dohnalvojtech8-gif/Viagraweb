@@ -86,5 +86,5 @@ void fragment() {
 	NORMAL = normalize(abs(det) * n - 0.0035 * grad);
 	ALBEDO = c;
 	float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	EMISSION += rim_color * edge * 0.16 * (0.3 + COLOR.g) + vec3(1.0, 0.85, 0.7) * flash * (0.15 + edge);
+	EMISSION += rim_color * edge * 0.16 * (0.3 + COLOR.g) + vec3(1.0, 0.85, 0.7) * flash * (0.06 + edge * 0.4);
 }

@@ -28,6 +28,8 @@ func _ready() -> void:
 			add_child(load("res://dev/item_icons.gd").new())
 		elif a.begins_with("--look="):
 			_gallery(a.trim_prefix("--look="))
+		elif a.begins_with("--monsters="):
+			_monsters(a.trim_prefix("--monsters="))
 		elif a == "--duel":
 			_duel()
 		elif a.begins_with("--compare="):
@@ -42,6 +44,8 @@ func _ready() -> void:
 			_video(int(a.trim_prefix("--video=")))
 		elif a == "--net-host" or a == "--net-join":
 			add_child(load("res://dev/test_net.gd").new())
+		elif a == "--ukazka":
+			add_child(load("res://dev/ukazka.gd").new())
 		elif a == "--input":
 			_input_check()
 		elif a.begins_with("--effects="):
@@ -715,6 +719,7 @@ func _effects(dir: String) -> void:
 			var pal := g.heroes[(i + 1) % 5]
 			_place(pal, _m(-250, 150))
 			pal.hp *= 0.5
+			RenderingServer.render_loop_enabled = false
 			if h.hero_id == "rosnar":
 				_place(foe, _m(250 if slot != "W" else 60))
 				_place(pal, _m(-350, 420))
@@ -730,12 +735,16 @@ func _effects(dir: String) -> void:
 			h.cooldowns[slot] = 0.0
 			main.camera.snap_to(h.visual_position())
 			g.look()
+			RenderingServer.render_loop_enabled = true
 			await _wait(0.25)
 			var ok := h.order_cast(slot, foe.pos)
 			_expect("%s %s jde seslat" % [h.hero_id, slot], ok)
 			for k in 6 if only != "" else 3:
+				if slot == "E" and k == 4 and only == "rosnar":     # roztáhnout, ať pouto trhne
+					_place(foe, _m(420, 160))
 				await _wait(0.18)
 				get_viewport().get_texture().get_image().save_jpg("%s/%s-%s-%d.jpg" % [dir, h.hero_id, slot, k], 0.8)
+			RenderingServer.render_loop_enabled = false      # mezi snímky se nekreslí, jen s --fixed-fps
 			await _wait(1.6)
 	print("Hotovo, chyb: %d" % _failed)
 	get_tree().quit()
@@ -1310,4 +1319,64 @@ func _duel() -> void:
 				said[c[0]] = true
 				(c[1] as Hero).order_cast(c[2], (c[3] as Hero).pos)
 		await get_tree().process_frame
+	get_tree().quit()
+
+
+## Snímky všech příšer a obléhacího miniona zblízka, vedle nich hrdina kvůli měřítku.
+func _monsters(dir: String) -> void:
+	seed(3)
+	await get_tree().process_frame
+	DirAccess.make_dir_recursive_absolute(dir)
+	main.open()
+	main.who.slots[2]["hero"] = "dark-horn"
+	main.build()
+	main.start()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	main.camera.edge_pan = false
+	main.player.set_process(false)
+	var g: Game = main.game
+	g.running = false
+	g.controllers.clear()
+	for i in 400 * 60:
+		g.tick(1.0 / 60.0)
+		if i % 60 == 0 and ["small", "blue", "red", "wanderer", "lekron", "siege"].all(func(n: String) -> bool:
+				return g.units.any(func(u: Unit) -> bool: return (u is Monster or u is Minion) and u.type == n)):
+			break
+	g.reveals.append({"team": 0, "pos": Vector2.ZERO, "radius": 16000.0, "until": INF})
+	main.hud.visible = false
+	var horn := g.hero_of(0, "Midlaner")
+	for h in g.heroes:
+		_place(h, Arena.core_point(h.team))
+	var shown := {}
+	for u in g.units:
+		var t: String = u.type if u is Monster or u is Minion else ""
+		if shown.has(t) or not t in ["small", "blue", "red", "wanderer", "lekron", "siege"]:
+			continue
+		shown[t] = true
+		var p := u.pos
+		if t == "siege":
+			p = Arena.lane_point("mid", 0, Arena.lane_length("mid") * 0.5 - 900.0, 0.0)
+			u.pos = p
+			u.prev_pos = p
+		elif t == "lekron":
+			p = Arena.at(Arena.LEKRON) + Vector2(60, 180)
+			u.pos = p
+			u.prev_pos = p
+		u.facing = Vector2(0.5, 0.86)
+		for v in g.units:
+			if v is Monster or v is Minion:
+				if v != u and v.type == t and v.pos.distance_to(p) < 500.0:
+					v.facing = Vector2(0.55, 0.85)
+				v.model.rotation.y = atan2(-v.facing.x, -v.facing.y)
+		_place(horn, p + Vector2(-380 if t == "lekron" else -260, 170 if t == "lekron" else 60))
+		horn.facing = Vector2(0.85, 0.5)
+		horn.model.rotation.y = atan2(-horn.facing.x, -horn.facing.y)
+		for i in 20:
+			horn.prev_pos = horn.pos
+			horn.pose.animate(1.0 / 60.0)
+		g.look()
+		main.camera.distance = 14.5 if t == "lekron" else 8.5 if t in ["small", "siege", "wanderer"] else 9.5
+		main.camera._want = main.camera.distance
+		_look(p + Vector2(-60, 0))
+		await _snap(dir, t)
 	get_tree().quit()

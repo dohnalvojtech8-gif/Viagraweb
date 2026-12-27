@@ -158,6 +158,12 @@ static func dress_minion(m: Minion) -> void:
 	if m.type in ["melee", "caster"]:
 		VojakPose.dress(m)
 		return
+	var siege := Node3D.new()
+	siege.rotation.y = atan2(-m.facing.x, -m.facing.y)
+	m.add_child(siege)
+	m.model = siege
+	if _creature(pivot(siege, "Body"), "siege", TEAM[m.team]):
+		return
 	var glow := mat(TEAM[m.team], 0.4, 0.0, 2.2)
 	var shell := mat(Color(0.16, 0.22, 0.34) if m.team == 0 else Color(0.34, 0.14, 0.14), 0.6, 0.25)
 	var dark := mat(Color(0.07, 0.07, 0.1), 0.8)
@@ -186,6 +192,17 @@ static func dress_monster(m: Monster) -> void:
 	m.add_child(root)
 	m.model = root
 	var b := pivot(root, "Body")
+	if m.type == "lekron" and ObrPose.ready_made():
+		m.pose = ObrPose.dress(m, b)
+		return
+	if _creature(b, m.type, TEAM[0]):
+		if m.type == "lekron":
+			pivot(b, "ArmL")
+			pivot(b, "ArmR")
+			_lamp(root, Color(1.0, 0.45, 0.12), 2.6, 11.0, 3.5)
+		elif m.type in ["blue", "red"]:
+			_lamp(root, BLUE_GLOW if m.type == "blue" else RED_GLOW, 1.8, 5.0, 1.6)
+		return
 	match m.type:
 		"small":
 			_beast(b, 0.62, mat(Color(0.30, 0.31, 0.34), 0.9), mat(Color(0.85, 0.75, 0.45), 0.4, 0.0, 2.0), false)
@@ -346,3 +363,29 @@ static func _crystal(root: Node3D, glow: Material, y: float, r: float) -> void:
 	n.set_meta("y", y)
 	add(n, prism(0.0, r, r * 1.9, 6), glow, Vector3(0, r * 0.95, 0))
 	add(n, prism(r, 0.0, r * 1.3, 6), glow, Vector3(0, -r * 0.65, 0))
+
+
+const CREATURES := {"small": ["vlk", 1.2], "blue": ["jelen", 1.08], "red": ["kanec", 1.08], "wanderer": ["poutnik", 1.0], "lekron": ["lekron", 3.0], "siege": ["beran", 1.1]}
+
+
+static func _creature(b: Node3D, type: String, team: Color) -> bool:
+	if not CREATURES.has(type):
+		return false
+	var doc := GLTFDocument.new()
+	var state := GLTFState.new()
+	doc.append_from_file("res://assets/prisery/%s.glb" % CREATURES[type][0], state)
+	var n: Node3D = doc.generate_scene(state)
+	n.rotation.y = PI
+	n.scale = Vector3.ONE * CREATURES[type][1]
+	b.add_child(n)
+	var look := ShaderMaterial.new()
+	look.shader = load("res://shaders/postava.gdshader")
+	look.set_shader_parameter("team", team)
+	for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		m.material_override = look
+		m.layers = 3
+		m.custom_aabb = AABB(Vector3(-4, -1, -4), Vector3(8, 8, 8))
+	for p: AnimationPlayer in n.find_children("*", "AnimationPlayer", true, false):
+		p.get_animation("klid").loop_mode = Animation.LOOP_LINEAR
+		p.play("klid")
+	return true

@@ -143,6 +143,8 @@ def rosnar(out):
     k = np.array([-0.05, Y - 0.01, cz + rz + 0.06])
     m.lathe([(0.0001, 0.0), (0.02, 0.005), (0.023, 0.08), (0.018, 0.14), (0.0001, 0.15)], 8, "pelvis", (turn_, k), [0.3, 0.16, 0.05], LEATHER, squash=(1, 0.6))
     m.block((0.055, 0.27, 0.011), 0.004, "pelvis", (turn_, k + turn_.apply([0.0, -0.13, 0])), [0.3, 0.2, 0.15], METAL, taper=1.5)
+    import pohyby
+    m.real = pohyby.rosnar
     m.finish(out, FISTS, grip=())
 
 
