@@ -335,10 +335,7 @@ func spell_node(look: Dictionary, motion: Dictionary, caster: Unit) -> Node3D:
 			_vine(n, color, 1.0)
 			_part(n, Models.tube([Vector3(0, 0, -0.75), Vector3(0, 0.05, -0.3), Vector3(0, 0, 0.1)], [0.0, 0.16, 0.12], 7), Models.mat(Color(0.05, 0.02, 0.08), 0.35))
 			_light(n, color, 4.5, 3.5, 0.0)
-			# Roste od ruky: ocas se natahuje stejně rychle, jak letí hrot.
-			var stem: Node3D = n.get_node("Vine")
-			stem.scale.z = 0.05
-			stem.create_tween().tween_property(stem, "scale:z", motion["reach"] * 0.01, motion["reach"] / motion["speed"])
+			(n.get_node("Vine") as Node3D).scale.z = 0.05     # roste s letem hrotu, viz LineShot.render
 		"vine_bond", "root_bond":
 			_vine(n, color, 1.0, kind == "root_bond")
 		"thorns":
@@ -446,20 +443,23 @@ func spell_node(look: Dictionary, motion: Dictionary, caster: Unit) -> Node3D:
 	return n
 
 
-## Zkroucený úponek dlouhý jeden metr podél osy z, délku dostane měřítkem.
+const VINE := 4.0      ## délka nenataženého úponku v metrech
+
+
+## Zkroucený úponek podél osy z, skutečnou délku dostane měřítkem.
 func _vine(n: Node3D, color: Color, size: float, wood := false) -> void:
 	var stem := Models.pivot(n, "Vine")
-	var skin := Models.mat(Color(0.2, 0.12, 0.07) if wood else Color(0.045, 0.02, 0.07), 0.5)
+	var skin := Models.mat(Color(0.2, 0.12, 0.07) if wood else color.darkened(0.8), 0.35, 0.0, 0.2)
 	for s in 3:
 		var pts: Array[Vector3] = []
 		var radii: Array[float] = []
-		for i in 25:
-			var t := i / 24.0
-			var a := t * 13.0 + s * TAU / 3.0
-			pts.append(Vector3(sin(a), cos(a), 0) * 0.13 * size * (0.55 + 0.45 * sin(t * PI)) + Vector3(0, 0, t))
-			radii.append(0.075 * size)
+		for i in 33:
+			var t := i / 32.0
+			var a := t * 16.0 + s * TAU / 3.0
+			pts.append(Vector3(sin(a), cos(a), 0) * 0.15 * size * (0.75 + 0.25 * sin(t * PI)) + Vector3(0, 0, t * VINE))
+			radii.append(0.085 * size)
 		_part(stem, Models.tube(pts, radii, 6), skin)
-	_part(stem, Models.tube([Vector3.ZERO, Vector3(0, 0, 0.5), Vector3(0, 0, 1)], [0.2 * size, 0.34 * size, 0.2 * size], 9), _glow(color, 0.3, 1.3))
+	_part(stem, Models.tube([Vector3.ZERO, Vector3(0, 0, VINE * 0.5), Vector3(0, 0, VINE)], [0.2 * size, 0.3 * size, 0.2 * size], 9), _glow(color, 0.1))
 
 
 ## Natáhne pouto mezi dvě místa.
@@ -469,23 +469,23 @@ func stretch(n: Node3D, from: Vector3, to: Vector3) -> void:
 	n.position = from
 	if from.distance_to(to) > 0.05:
 		n.basis = Basis.looking_at(from - to)
-		n.scale = Vector3(1, 1, from.distance_to(to))
+		n.scale = Vector3(1, 1, from.distance_to(to) / VINE)
 
 
 func _thorns(n: Node3D, radius: float, color: Color, time: float) -> void:
 	var ground := marker(0, color, 1.6)
 	ground.scale = Vector3.ONE * radius
-	ground.material_override.set_shader_parameter("fill", 0.14)
+	ground.material_override.set_shader_parameter("fill", 0.03)
 	n.add_child(ground)
-	var bark := Models.mat(Color(0.27, 0.15, 0.09), 0.85)
+	var bark := Models.mat(Color(0.33, 0.19, 0.12), 0.85)
 	var tip := Models.mat(Color(0.62, 0.38, 0.27), 0.5)
 	for i in 26:
 		var o := Vector3(sin(i * 2.4), 0, cos(i * 2.4)) * radius * sqrt((i + 1.0) / 26.0) * 0.95
-		var tall := 0.9 + 0.8 * fposmod(i * 0.618, 1.0)
+		var tall := 1.1 + 1.0 * fposmod(i * 0.618, 1.0)
 		var lean := Vector3(sin(i * 1.7), 0, cos(i * 1.7)) * 0.4
 		var spike := Models.pivot(n, "T%d" % i, o + Vector3(0, -tall - 0.3, 0))
-		_part(spike, Models.tube([Vector3(0, -0.2, 0), lean * 0.25 + Vector3(0, tall * 0.45, 0), lean + Vector3(0, tall, 0)], [0.17, 0.11, 0.0], 6), bark)
-		_part(spike, Models.tube([lean * 0.62 + Vector3(0, tall * 0.7, 0), lean * 1.02 + Vector3(0, tall * 1.02, 0)], [0.075, 0.0], 6), tip)
+		_part(spike, Models.tube([Vector3(0, -0.2, 0), lean * 0.25 + Vector3(0, tall * 0.45, 0), lean + Vector3(0, tall, 0)], [0.24, 0.15, 0.0], 6), bark)
+		_part(spike, Models.tube([lean * 0.62 + Vector3(0, tall * 0.7, 0), lean * 1.02 + Vector3(0, tall * 1.02, 0)], [0.1, 0.0], 6), tip)
 		_part(spike, Models.tube([lean * 0.3 + Vector3(0, tall * 0.4, 0), lean * -0.5 + Vector3(0, tall * 0.62, 0)], [0.06, 0.0], 5), tip)
 		var t := spike.create_tween()
 		t.tween_property(spike, "position:y", 0.0, 0.16).set_delay(o.length() * 0.03).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
@@ -496,7 +496,7 @@ func _thorns(n: Node3D, radius: float, color: Color, time: float) -> void:
 ## Obří květ s tlamou: vyrazí ze země, rozevře se a zase uvadne.
 func _flower(n: Node3D, color: Color, time: float) -> void:
 	var stem := Models.mat(Color(0.2, 0.26, 0.1), 0.8)
-	var petal := Models.mat(Color(0.6, 0.03, 0.07), 0.55, 0.0, 0.25)
+	var petal := Models.mat(Color(0.34, 0.015, 0.04), 0.5, 0.0, 0.2)
 	var bloom := Models.pivot(n, "Bloom")
 	for i in 3:
 		var a := TAU * i / 3.0

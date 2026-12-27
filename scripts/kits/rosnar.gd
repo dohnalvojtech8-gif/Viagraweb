@@ -5,6 +5,7 @@ extends Kit
 var _held: Unit                         ## koho právě drží úponek
 var _hold := 0.0
 var _leash: Bond
+var _grown := false                     ## ostny se už naučil, začíná s plnou zásobou
 var _patches: Array[Dictionary] = []    ## kde nedávno rostly ostny
 
 
@@ -51,9 +52,12 @@ func use(slot: String, p: Vector2) -> bool:
 func tick(delta: float) -> void:
 	super(delta)
 	_hold -= delta
-	if state < hero.skill("W")["charges"] and hero.ranks["W"] > 0 and hero.cooldowns["W"] <= 0.0:
+	if not _grown and hero.ranks["W"] > 0:
+		_grown = true
+		state = hero.skill("W")["charges"]
+	if _grown and state < hero.skill("W")["charges"] and hero.cooldowns["W"] <= 0.0:
 		state += 1
-		if state < hero.skill("W")["charges"] and hero.cooldown_max["W"] > 0.0:
+		if state < hero.skill("W")["charges"]:
 			hero.start_cooldown("W")
 	_patches = _patches.filter(func(x: Dictionary) -> bool: return x["until"] > game.time)
 

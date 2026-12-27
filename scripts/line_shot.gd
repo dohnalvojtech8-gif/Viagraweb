@@ -68,6 +68,8 @@ func _collide() -> void:
 func render() -> void:
 	if node:
 		node.position = Arena.to_world(prev.lerp(pos, Engine.get_physics_interpolation_fraction()), 1.1)
+		if node.has_node("Vine"):
+			(node.get_node("Vine") as Node3D).scale.z = maxf(0.05, travelled * 0.01) / Fx.VINE
 
 
 func place() -> Vector2:

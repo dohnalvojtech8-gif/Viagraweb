@@ -669,12 +669,15 @@ func _input_shop(a: Hero) -> void:
 func _effects(dir: String) -> void:
 	await get_tree().process_frame
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-	DisplayServer.window_set_size(Vector2i(640, 360))
+	DisplayServer.window_set_size(Vector2i(1280, 720) if OS.get_environment("HERO") != "" else Vector2i(640, 360))
 	var part := int(OS.get_environment("PART"))
 	var who := MatchSetup.fresh()
 	for i in 5:
 		who.slots[i]["hero"] = HeroData.BY_ROLE[Hero.ROLES[i]][part]
 		who.slots[i + 5]["hero"] = HeroData.BY_ROLE[Hero.ROLES[i]][(part + 1) % 3]
+	var only := OS.get_environment("HERO")      # jen jeden hrdina, třeba HERO=rosnar
+	if only != "":
+		who.slots[Hero.ROLES.find(HeroData.of(only)["role"])]["hero"] = only
 	main.who = who
 	main.open()
 	main.build()
@@ -684,6 +687,8 @@ func _effects(dir: String) -> void:
 	main.start()
 	main.camera.edge_pan = false
 	for i in 5:
+		if only != "" and g.heroes[i].hero_id != only:
+			continue
 		var h := g.heroes[i]
 		main.camera.hero = h
 		h.level = 18
@@ -691,6 +696,8 @@ func _effects(dir: String) -> void:
 			h.ranks[slot] = 3
 		h.refresh_stats()
 		for slot: String in Hero.SLOTS:
+			if OS.has_environment("SLOT") and slot != OS.get_environment("SLOT"):
+				continue
 			for o in g.heroes:
 				o.alive = true
 				o.hp = o.max_hp
@@ -702,13 +709,25 @@ func _effects(dir: String) -> void:
 			var pal := g.heroes[(i + 1) % 5]
 			_place(pal, _m(-250, 150))
 			pal.hp *= 0.5
+			if h.hero_id == "rosnar":
+				_place(foe, _m(250 if slot != "W" else 60))
+				_place(pal, _m(-350, 420))
+				_place(g.heroes[5 + (i + 1) % 5], _m(80, -260))
+				if slot == "R":
+					g.look()
+					await _wait(0.3)
+					h.order_cast("W", h.pos)
+					await _wait(1.0)
+					_place(h, _m(-60, 260))
+					h.order_cast("W", h.pos)
+					await _wait(3.2)
 			h.cooldowns[slot] = 0.0
 			main.camera.snap_to(h.visual_position())
 			g.look()
 			await _wait(0.25)
 			var ok := h.order_cast(slot, foe.pos)
 			_expect("%s %s jde seslat" % [h.hero_id, slot], ok)
-			for k in 3:
+			for k in 6 if only != "" else 3:
 				await _wait(0.18)
 				get_viewport().get_texture().get_image().save_jpg("%s/%s-%s-%d.jpg" % [dir, h.hero_id, slot, k], 0.8)
 			await _wait(1.6)
