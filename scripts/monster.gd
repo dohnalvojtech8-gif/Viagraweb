@@ -12,7 +12,7 @@ var returning := false
 var _stroll := Vector2.INF
 var _time := 0.0
 var _slam := 0.0
-var pose: ObrPose
+var pose: MonsterPose
 
 
 func configure(t: String, at: Vector2, minutes: float) -> void:

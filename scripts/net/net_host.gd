@@ -90,6 +90,8 @@ func _for_player(e: Array, h: Hero) -> Array:
 				if not is_instance_valid(t) or not (s.caster.seen[h.team] and t.seen[h.team]):
 					return []
 				return ["shot", s.caster.id, t.id]
+			if s is Decoy:
+				return ["spell", s.id, s.caster.id, e[2], e[3]]
 			if s.caster.team != h.team and not s.caster.seen[h.team] and not game.can_see_place(h.team, e[3]["at"]):
 				return []
 			return ["spell", s.id, s.caster.id, e[2], e[3]]
@@ -108,11 +110,17 @@ func order(id: int, what: String, args: Array) -> void:
 	if h == null or not game.running:
 		return
 	var p := Vector2.ZERO
+	var to := Vector2.INF
+	var points := 0
 	var n := 0
 	var text := ""
 	for a: Variant in args:
 		if a is Vector2 and (a as Vector2).is_finite():
-			p = (a as Vector2).limit_length(20000.0)
+			points += 1
+			if points == 1:
+				p = (a as Vector2).limit_length(20000.0)
+			else:
+				to = (a as Vector2).limit_length(20000.0)
 		elif a is int:
 			n = a
 		elif a is String:
@@ -127,10 +135,11 @@ func order(id: int, what: String, args: Array) -> void:
 		"recall": h.order_recall()
 		"cast":
 			if text in Hero.SLOTS:
-				h.order_cast(text, p)
+				h.order_cast(text, p, to)
 		"extra":
 			if n in [0, 1]:
-				h.order_extra(n, p)
+				h.order_extra(n, p, to)
+		"answer": h.order_answer(n == 1)
 		"rank":
 			if text in Hero.SLOTS:
 				h.rank_up(text)

@@ -44,13 +44,24 @@ func e(p: Vector2) -> void:
 	hero.face(hero.pos + dir * 100.0)
 
 
+## Kde budou obě díry. Bez tažení je první těsně před Vandalem a druhá u kurzoru.
+func holes(p: Vector2, to: Vector2) -> Array[Vector2]:
+	var s := hero.skill("R")
+	var a := aim("R", p)
+	var b := to
+	if not to.is_finite() or to.distance_to(p) < 150.0:
+		b = a
+		a = hero.pos + heading(p) * minf(260.0, hero.pos.distance_to(a) * 0.4)
+	return [a, a + (b - a).limit_length(s["apart"])]
+
+
 func r(p: Vector2) -> void:
 	var s := hero.skill("R")
-	var shot := line("R", p, {"kind": "cannon"}, func(u: Unit) -> void:
-		game.show_fx("blast", [u.pos, s["radius"], color("R")])
-		var at := u.pos
-		hit(u, val("R", "damage"), "R")
-		for other in foes(at, s["radius"]):
-			if other != u:
-				hit(other, val("R", "damage") * s["splash"], "R"))
-	shot.heroes_only = true
+	var at := holes(p, hero.cast_to)
+	var rift := Rift.new(hero, at[0], at[1], val("R", "time"), {"kind": "rift", "color": color("R")})
+	rift.bonus = val("R", "bonus")
+	game.add_spell(rift)
+	for hole in at:
+		game.show_fx("blast", [hole, s["radius"], color("R")])
+		for u in foes(hole, s["radius"]):
+			hit(u, val("R", "damage"), "R")

@@ -84,7 +84,10 @@ func attack(target: Unit, amount: float) -> void:
 ## Základní útok právě zasáhl.
 func on_hit(_target: Unit, _amount: float) -> void: pass
 func on_ability_hit(_u: Unit, _slot: String) -> void: pass
+func on_felled() -> void: pass
 func on_kill(_victim: Unit) -> void: pass
+## Schopnost soupeře právě zasáhla, poškození je ještě bez obrany.
+func on_struck(_source: Hero, _slot: String, _amount: float) -> void: pass
 func on_dealt(_victim: Unit, _amount: float) -> void: pass
 
 
@@ -225,12 +228,15 @@ func nearest_foe(r: float) -> Unit:
 
 func in_cone(slot: String, p: Vector2) -> Array[Unit]:
 	var s := hero.skill(slot)
-	var dir := heading(p)
-	var half: float = deg_to_rad(s["angle"] * 0.5)
+	return in_cone_from(hero.pos, heading(p), s["range"], s["angle"])
+
+
+## Soupeři ve výseči z libovolného místa.
+func in_cone_from(at: Vector2, dir: Vector2, reach: float, angle: float) -> Array[Unit]:
 	var out: Array[Unit] = []
-	for u in foes(hero.pos, s["range"]):
-		var to := u.pos - hero.pos
-		if to.length() < hero.radius + u.radius + 20.0 or absf(dir.angle_to(to)) <= half:
+	for u in foes(at, reach):
+		var to := u.pos - at
+		if to.length() < hero.radius + u.radius + 20.0 or absf(dir.angle_to(to)) <= deg_to_rad(angle * 0.5):
 			out.append(u)
 	return out
 
@@ -252,6 +258,13 @@ func push(u: Unit, dir: Vector2, distance: float, time := 0.25) -> void:
 		u.start_dash(u.pos + dir * distance, time)
 
 
+## Zranění mimo běžné poškození se počítá do asistencí stejně jako rána.
+func mark_fight(foe: Hero) -> void:
+	foe.last_hero = hero
+	foe.last_hero_time = game.time
+	foe.hurt_by[hero] = game.time
+
+
 func help(ally: Hero) -> void:
 	if ally != hero:
 		ally.helped_by[hero] = game.time
@@ -265,6 +278,7 @@ func heal(ally: Hero, amount: float) -> void:
 func line(slot: String, p: Vector2, look: Dictionary, on_hit_: Callable, most := 1) -> LineShot:
 	var shot := LineShot.new(hero, hero.pos, heading(p), hero.skill(slot), look, on_hit_)
 	shot.most = most
+	shot.power = val(slot, "damage") if hero.skill(slot).has("damage") else 0.0
 	look["color"] = look.get("color", color(slot))
 	game.add_spell(shot)
 	return shot
@@ -275,8 +289,9 @@ func zone(slot: String, at: Vector2, look: Dictionary) -> Zone:
 	look["color"] = look.get("color", color(slot))
 	var z := Zone.new(hero, at, s["radius"], look)
 	z.delay = s.get("delay", 0.0)
-	z.duration = s.get("duration", 0.0)
+	z.duration = val(slot, "duration")
 	z.ticks = s.get("ticks", 1)
+	z.power = val(slot, "damage") if s.has("damage") else 0.0
 	return z
 
 

@@ -1,13 +1,11 @@
 extends Kit
-## Kiril: první útok ze zálohy zraní víc, R odpočítává výbuch čepele.
+## Kiril: první útok ze zálohy zraní víc, R zaplaví okolí a schová ho ve vodě.
 
 var _idle := 100.0
 var _leap: Hero
 var _leap_left := 0.0
-var _mark: Hero
-var _mark_left := 0.0
-var _mark_sum := 0.0
-var _again := 0.0
+var _sea: Zone                        ## Potopa
+var _shown := 0.0                     ## po útoku je na okamžik vidět
 
 
 func passive_text() -> String:
@@ -58,26 +56,35 @@ func e(p: Vector2) -> void:
 	_leap_left = hero.skill("E")["reset"]
 
 
-func recast(slot: String) -> bool:
-	return slot == "R" and _again > 0.0 and _mark == null
-
-
 func r(p: Vector2) -> void:
-	var foe := foe_at("R", p)
-	if foe == null:
-		return
-	_again = 0.0
-	game.show_fx("impact", [foe, color("R")])
-	if hit(foe, val("R", "damage"), "R"):
-		_mark = foe
-		_mark_left = hero.skill("R")["time"]
-		_mark_sum = 0.0
-		game.show_fx("clock", [foe, _mark_left, color("R")])
+	var s := hero.skill("R")
+	var slow: float = s["slow"]
+	var amount := val("R", "damage")
+	var z := zone("R", aim("R", p), {"kind": "flood"})
+	z.on_pulse = func(u: Unit) -> void: hit(u, amount, "R")
+	z.on_stay = func(u: Unit, _d: float) -> void: u.apply_slow(slow, 0.25)
+	_sea = z
+	_shown = 0.0
+	game.reveals.append({"team": hero.team, "pos": z.center, "radius": z.radius, "until": game.time + z.duration})
+	game.add_spell(z)
 
 
-func on_dealt(victim: Unit, amount: float) -> void:
-	if victim == _mark:
-		_mark_sum += amount
+func _in_water() -> bool:
+	return _sea != null and not _sea.done and hero.pos.distance_to(_sea.center) <= _sea.radius
+
+
+func speed_bonus() -> float:
+	return hero.skill("R")["speed_up"] if _in_water() else 0.0
+
+
+func attack(target: Unit, amount: float) -> void:
+	_shown = hero.skill("R")["shown"]
+	super(target, amount)
+
+
+func before_cast(slot: String) -> void:
+	super(slot)
+	_shown = hero.skill("R")["shown"]
 
 
 func on_kill(victim: Unit) -> void:
@@ -91,23 +98,11 @@ func tick(delta: float) -> void:
 	if _idle >= hero.data["P"]["wait"]:
 		state = 1
 	_leap_left = maxf(0.0, _leap_left - delta)
-	_again = maxf(0.0, _again - delta)
-	if _mark == null:
-		return
-	_mark_left -= delta
-	if not _mark.alive:
-		_mark = null
-	elif _mark_left <= 0.0:
-		var foe := _mark
-		_mark = null
-		game.show_fx("blast", [foe.pos, 180.0, color("R")])
-		if game.can_harm(hero, foe):
-			game.deal(hero, foe, _mark_sum * hero.skill("R")["part"], "P")
-		if not foe.alive:
-			_again = hero.skill("R")["again"]
+	_shown = maxf(0.0, _shown - delta)
+	if _in_water() and _shown <= 0.0:
+		hero.stealth_left = maxf(hero.stealth_left, 0.15)
 
 
 func reset() -> void:
 	super()
-	_mark = null
-	_again = 0.0
+	_sea = null

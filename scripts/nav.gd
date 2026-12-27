@@ -89,6 +89,28 @@ func block(at: Vector2, radius: float, solid: bool) -> void:
 				_grid.set_point_solid(c, solid or rough_distance(_center(c)) > -35.0)
 
 
+## Dalo by se místo obejít, kdyby se na něj nesmělo? Všechna průchozí místa kolem musí zůstat spojená, a to ne velkou oklikou.
+func way_around(at: Vector2, radius: float) -> bool:
+	var rim: Array[Vector2i] = []
+	for i in 16:
+		var c := _cell(at + Vector2.from_angle(TAU * i / 16.0) * (radius + 60.0 + CELL * 1.5))
+		if not _grid.is_point_solid(c) and not c in rim:
+			rim.append(c)
+	if rim.size() < 2:
+		return false
+	block(at, radius, true)
+	var ok := true
+	for i in range(1, rim.size()):
+		if _grid.is_point_solid(rim[i]) or _grid.is_point_solid(rim[0]):
+			continue
+		var way := _grid.get_id_path(rim[0], rim[i])
+		if way.is_empty() or way.size() * CELL > (radius + 200.0) * 7.0:
+			ok = false
+			break
+	block(at, radius, false)
+	return ok
+
+
 ## Dá se jít rovně?
 func is_clear(a: Vector2, b: Vector2) -> bool:
 	var steps := ceili(a.distance_to(b) / 50.0)

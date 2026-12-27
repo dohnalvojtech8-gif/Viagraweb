@@ -71,7 +71,7 @@ func tick(delta: float) -> void:
 	var me := game.player.team
 	for u in game.units:
 		u.prev_pos = u.pos
-		if u.is_structure():
+		if u is Structure:
 			continue
 		_walk(u)
 		u.windup_left = maxf(0.0, u.windup_left - delta)

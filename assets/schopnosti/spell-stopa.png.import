@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://itwd3xp8tmb0"
-path="res://.godot/imported/spell-zar.png-e391928ffb5bf93257fd9f5771f47b07.ctex"
+uid="uid://5qiswfplfuyw"
+path="res://.godot/imported/spell-stopa.png-65a21bcec899e44cfcb62c6a40c30fa8.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/schopnosti/spell-zar.png"
-dest_files=["res://.godot/imported/spell-zar.png-e391928ffb5bf93257fd9f5771f47b07.ctex"]
+source_file="res://assets/schopnosti/spell-stopa.png"
+dest_files=["res://.godot/imported/spell-stopa.png-65a21bcec899e44cfcb62c6a40c30fa8.ctex"]
 
 [params]
 

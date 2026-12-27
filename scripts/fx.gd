@@ -15,7 +15,7 @@ var _plane := PlaneMesh.new()
 func warm_up(at: Vector2) -> void:
 	var c := game.heroes[0]
 	for kind: String in ["red_bolt", "blue_field", "eclipse", "spear", "geyser", "depth", "dusk", "sunfall", "quake", "stone_wall", "light_wall",
-			"lava", "chain", "shell", "cannon", "bullet", "storm", "arrow", "seed", "trap", "rain", "curse", "pearl", "coin", "orb", "vine", "thorns", "stub", "flower", "seedling"]:
+			"lava", "chain", "shell", "bullet", "storm", "arrow", "seed", "trap", "curse", "pearl", "coin", "orb", "vine", "thorns", "stub", "flower", "seedling"]:
 		var n := spell_node({"kind": kind, "color": VIOLET, "radius": 200.0, "time": 1.0, "team": 0}, {"at": at, "dir": Vector2.RIGHT, "life": 1.0}, c)
 		get_tree().create_timer(1.5).timeout.connect(n.queue_free)
 	eclipse_burst(at, 200.0)
@@ -28,6 +28,9 @@ func warm_up(at: Vector2) -> void:
 	aura(c, 1.0, VIOLET)
 	echo(c, at + Vector2(100, 0))
 	heal(c, 1.0)
+	geyser(at, 200.0, BLUE)
+	for id: String in HeroData.HEROES:
+		blast(at, 150.0, HeroData.of(id)["color"])
 
 
 func marker(mode: int, color: Color, energy := 1.0) -> MeshInstance3D:
@@ -64,44 +67,18 @@ func _hold(n: Node3D, at: Vector3) -> Node3D:
 
 
 func wave(at: Vector2, radius: float, color: Color, time := 0.45, energy := 2.0) -> void:
-	if not shown(at):
-		return
-	var w := marker(3, color, energy)
-	_hold(w, Arena.to_world(at, 0.07))
-	w.scale = Vector3.ONE * radius * 0.01
-	var t := create_tween()
-	t.tween_method(func(v: float) -> void: w.material_override.set_shader_parameter("progress", v), 0.05, 1.0, time).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-	t.tween_callback(w.queue_free)
+	if shown(at):
+		Vfx.shock(self, Arena.to_world(at, 0.12), radius * 0.01, color, time, energy)
 
 
 func burst(at: Vector3, color: Color, amount := 14, power := 4.0, size := 0.09, time := 0.45, glow := 3.0) -> void:
 	if not shown(Arena.to_logic(at)):
 		return
-	var p := CPUParticles3D.new()
-	p.one_shot = true
-	p.explosiveness = 0.95
-	p.amount = amount
-	p.lifetime = time
-	p.direction = Vector3.UP
-	p.spread = 95.0
-	p.initial_velocity_min = power * 0.4
-	p.initial_velocity_max = power
-	p.gravity = Vector3(0, -5, 0)
-	p.scale_amount_min = 0.5
-	p.scale_amount_max = 1.2
-	var fade := Curve.new()
-	fade.add_point(Vector2(0, 1))
-	fade.add_point(Vector2(1, 0))
-	p.scale_amount_curve = fade
-	var mesh := Models.sphere(size)
-	mesh.radial_segments = 6
-	mesh.rings = 3
-	mesh.material = Models.mat(color, 0.5, 0.0, glow)
-	p.mesh = mesh
-	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_hold(p, at)
-	p.emitting = true
-	get_tree().create_timer(time + 0.3).timeout.connect(p.queue_free)
+	var o := {"amount": amount, "life": time, "ball": 0.15, "speed": Vector2(power * 0.4, power), "free": true}
+	if glow > 1.0:
+		Vfx.particles(self, at, Vfx.SPARK, o.merged({"size": Vector2(size * 1.2, size * 2.6), "color": color.lightened(0.3), "end": color, "energy": glow * 1.3, "along": true, "stretch": 2.8, "gravity": Vector3(0, -5, 0)}))
+	else:
+		Vfx.particles(self, at, Vfx.CHIP, o.merged({"size": Vector2(size * 0.8, size * 2.0), "color": color, "energy": 1.0, "add": 0.0, "spin": 380.0, "gravity": Vector3(0, -13, 0)}))
 
 
 func flash(at: Vector3, color: Color, reach := 4.0, energy := 5.0, time := 0.25) -> void:
@@ -130,14 +107,10 @@ func orb(caster: Unit) -> Node3D:
 		color = (caster as Hero).kit.color("P")
 	elif caster is Minion and (caster as Minion).type == "siege":
 		size = 0.18
-	Models.add(n, Models.sphere(size), Models.mat(color, 0.4, 0.0, 4.0)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Ohon za střelou
+	Vfx.mesh(n, Models.sphere(size), Models.mat(color.lightened(0.3), 0.4, 0.0, 5.0), Vector3.ZERO, false)
 	if caster.kind != Unit.Kind.MINION:
-		var tail := Models.mat(Color(color, 0.5), 0.3)
-		tail.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		tail.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		tail.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		Models.add(n, Models.tube([Vector3(0, 0, -size), Vector3.ZERO, Vector3(0, 0, size * 11.0)], [0.0, size * 1.5, 0.0], 8), tail).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		HeroFx.tail(n, color, size * 2.0, size * 15.0, {"pace": 4.0, "energy": 1.4})
+		HeroFx.wake(n, color, 0.45 if caster is Hero else 0.9)
 	_hold(n, Arena.to_world(caster.pos, caster.height * 0.6))
 	return n
 
@@ -146,118 +119,32 @@ func spark(target: Unit, attacker: Unit) -> void:
 	if attacker == null or attacker.kind == Unit.Kind.MINION or not shown(target.pos):
 		return
 	var at := target.visual_position() + Vector3(0, target.height * 0.5, 0)
-	var color := (attacker as Hero).kit.color("P") if attacker is Hero else Models.TEAM[attacker.team] as Color
+	if attacker is Hero:
+		HeroFx.hit(self, at, target.visual_position(), (attacker as Hero).kit.color("P"), 0.62)
+		return
+	var color: Color = Models.TEAM[attacker.team]
 	burst(at, color, 14, 5.5, 0.07, 0.35)
 	flash(at, color, 3.0, 3.5, 0.15)
 	if attacker.kind == Unit.Kind.TOWER:
-		wave(target.pos, 170.0, color, 0.3, 2.0)
-
-
-func red_bolt(direction: Vector2, at: Vector2) -> Node3D:
-	var n := Node3D.new()
-	n.rotation.y = atan2(-direction.x, -direction.y)
-	var hot := Models.mat(Color(1.0, 0.45, 0.5), 0.3, 0.0, 6.0)
-	var trail := Models.mat(Color(RED, 0.55), 0.3)
-	trail.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	trail.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	trail.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	var off := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	Models.add(n, Models.tube([Vector3(0, 0, -0.5), Vector3(0, 0, -0.1), Vector3(0, 0, 0.9)], [0.01, 0.16, 0.0]), hot).cast_shadow = off
-	Models.add(n, Models.tube([Vector3(0, 0, -0.6), Vector3(0, 0, 0.0), Vector3(0, 0, 3.0)], [0.05, 0.42, 0.0]), trail).cast_shadow = off
-	var l := OmniLight3D.new()
-	l.light_color = RED
-	l.omni_range = 5.0
-	l.light_energy = 4.0
-	n.add_child(l)
-	_hold(n, Arena.to_world(at, 1.1))
-	return n
+		HeroFx.hit(self, at, target.visual_position(), color, 1.2)
 
 
 func red_impact(u: Unit) -> void:
 	if not shown(u.pos):
 		return
-	var at := u.visual_position() + Vector3(0, u.height * 0.5, 0)
-	burst(at, RED, 34, 9.0, 0.09, 0.5)
-	burst(at, Color(1.0, 0.7, 0.6), 10, 12.0, 0.05, 0.3, 5.0)
-	flash(at, RED, 6.0, 9.0)
-	wave(u.pos, 150.0, RED, 0.3, 2.2)
+	HeroFx.hit(self, u.visual_position() + Vector3(0, u.height * 0.5, 0), u.visual_position(), HeroData.of("dark-horn")["color"], 1.35)
 
 
 func mark_burst(u: Unit) -> void:
 	if not shown(u.pos):
 		return
-	var at := u.visual_position() + Vector3(0, u.height * 0.6, 0)
-	burst(at, BLUE, 22, 7.0, 0.09, 0.5)
-	burst(at, VIOLET, 12, 5.0, 0.12, 0.5)
-	wave(u.pos, 180.0, VIOLET, 0.4, 2.5)
-
-
-# --- Plochy ---
-
-func blue_field(center: Vector2) -> Node3D:
-	var a: Dictionary = HeroData.of("dark-horn")["W"]
-	var n := Node3D.new()
-	var swirl := marker(2, BLUE, 1.5)
-	swirl.scale = Vector3.ONE * a["radius"] * 0.01
-	n.add_child(swirl)
-	var stones: Array[MeshInstance3D] = []
-	for i in 9:
-		var ang := TAU * i / 9.0
-		var rock := Models.add(n, Models.prism(0.02, 0.1 + 0.05 * (i % 3), 0.35, 5), Models.mat(BLUE, 0.4, 0.0, 1.6),
-			Vector3(sin(ang), 0, cos(ang)) * (1.0 + 0.45 * (i % 3)) + Vector3(0, 1.6, 0), Vector3(PI, 0, 0))
-		stones.append(rock)
-	_hold(n, Arena.to_world(center))
-	var t := create_tween()
-	swirl.scale *= 0.3
-	t.tween_property(swirl, "scale", Vector3.ONE * a["radius"] * 0.01, a["delay"]).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	for rock in stones:
-		t.parallel().tween_property(rock, "position:y", 0.15, a["delay"]).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	t.tween_callback(func() -> void:
-		wave(center, a["radius"] * 1.15, BLUE, 0.45, 2.5)
-		burst(Arena.to_world(center, 0.3), Color(0.5, 0.75, 1.0), 26, 6.5, 0.08, 0.5)
-		flash(Arena.to_world(center, 1.0), BLUE, 6.0, 6.0, 0.3)
-		if game.player and center.distance_to(game.player.pos) < 1300.0:
-			game.impact.emit(0.06))
-	return n
-
-
-func eclipse(center: Vector2, radius: float, time: float) -> Node3D:
-	var n := Node3D.new()
-	var swirl := marker(2, VIOLET, 1.5)
-	swirl.scale = Vector3.ONE * radius * 0.01
-	n.add_child(swirl)
-	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/dark_sphere.gdshader")
-	var ball := Models.add(n, Models.sphere(1.0), m, Vector3(0, 1.7, 0))
-	ball.scale = Vector3.ONE * 0.1
-	var ring := TorusMesh.new()
-	ring.inner_radius = 1.32
-	ring.outer_radius = 1.38
-	var halo := Models.add(ball, ring, Models.mat(Color(0.9, 0.5, 1.0), 0.3, 0.0, 4.0), Vector3.ZERO, Vector3(0.7, 0, 0.3))
-	var l := OmniLight3D.new()
-	l.light_color = VIOLET
-	l.omni_range = 8.0
-	l.light_energy = 5.0
-	l.position.y = 2.0
-	n.add_child(l)
-	_hold(n, Arena.to_world(center))
-	var t := ball.create_tween()
-	t.tween_property(ball, "scale", Vector3.ONE * 1.15, time * 0.8).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	t.parallel().tween_property(halo, "rotation:y", 9.0, time)
-	t.tween_property(ball, "scale", Vector3.ONE * 0.35, time * 0.2)
-	return n
+	HeroFx.mark(self, u.visual_position() + Vector3(0, u.height * 0.6, 0), u.visual_position())
 
 
 func eclipse_burst(center: Vector2, reach := 340.0) -> void:
 	if not shown(center):
 		return
-	var at := Arena.to_world(center, 1.4)
-	burst(at, RED, 30, 10.0, 0.13, 0.6)
-	burst(at, BLUE, 30, 10.0, 0.13, 0.6)
-	flash(at, VIOLET, 12.0, 14.0, 0.45)
-	wave(center, reach * 1.25, VIOLET, 0.55, 3.0)
-	wave(center, reach * 0.8, Color(1.0, 0.85, 1.0), 0.3, 3.0)
-	burst(Arena.to_world(center, 0.4), Color(0.25, 0.22, 0.32), 26, 9.0, 0.2, 0.8, 0.05)
+	HeroFx.eclipse_burst(self, Arena.to_world(center), reach * 0.01)
 	if game.player and center.distance_to(game.player.pos) < 1300.0:
 		game.impact.emit(0.32)
 
@@ -265,18 +152,13 @@ func eclipse_burst(center: Vector2, reach := 340.0) -> void:
 # --- Ostatní ---
 
 func shadow_burst(at: Vector2) -> void:
-	burst(Arena.to_world(at, 0.8), Color(0.1, 0.03, 0.2), 26, 3.5, 0.2, 0.6, 0.5)
-	wave(at, 160.0, VIOLET, 0.4, 1.4)
-
-
-## Stín, který za sebou nechá Pohlcení.
-func shadow_trail(at: Vector2) -> void:
-	burst(Arena.to_world(at, 0.7), Color(0.16, 0.05, 0.32), 12, 1.6, 0.26, 0.55, 0.8)
+	if shown(at):
+		HeroFx.shadow(self, Arena.to_world(at))
 
 
 func level_up(h: Hero) -> void:
-	wave(h.pos, 220.0, Color(1.0, 0.72, 0.3, 0.7), 0.7, 1.2)
-	burst(Arena.to_world(h.pos, 0.4), Color(1.0, 0.8, 0.35), 18, 6.0, 0.06, 0.8)
+	if shown(h.pos):
+		HeroFx.pillar(h, Vector3.ZERO, Color(1.0, 0.76, 0.32))
 
 
 func hero_death(h: Hero) -> void:
@@ -285,33 +167,23 @@ func hero_death(h: Hero) -> void:
 
 
 func order_ping(at: Vector2, attack: bool) -> void:
-	wave(at, 65.0, Color(1.0, 0.3, 0.25) if attack else Color(0.4, 0.95, 0.75), 0.35, 1.4)
+	if not shown(at):
+		return
+	var w := marker(3, Color(1.0, 0.3, 0.25) if attack else Color(0.4, 0.95, 0.75), 1.4)
+	_hold(w, Arena.to_world(at, 0.07))
+	w.scale = Vector3.ONE * 0.65
+	var t := create_tween()
+	t.tween_method(func(v: float) -> void: w.material_override.set_shader_parameter("progress", v), 0.05, 1.0, 0.35).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	t.tween_callback(w.queue_free)
 
 
 # --- Schopnosti ---
-
-func _glow(color: Color, alpha := 1.0, energy := 1.0) -> StandardMaterial3D:
-	var m := Models.mat(Color(color * energy, alpha), 0.3)
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return m
 
 
 func _part(parent: Node3D, mesh: Mesh, m: Material, at := Vector3.ZERO, rot := Vector3.ZERO) -> MeshInstance3D:
 	var i := Models.add(parent, mesh, m, at, rot)
 	i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return i
-
-
-func _light(parent: Node3D, color: Color, reach: float, energy: float, y := 0.5) -> void:
-	var l := OmniLight3D.new()
-	l.light_color = color
-	l.omni_range = reach
-	l.light_energy = energy
-	l.position.y = y
-	parent.add_child(l)
 
 
 ## Vzhled kouzla podle popisu. Stejně ho postaví hostitel i ostatní hráči.
@@ -322,14 +194,20 @@ func spell_node(look: Dictionary, motion: Dictionary, caster: Unit) -> Node3D:
 	var kind: String = look["kind"]
 	match kind:
 		"orb": return orb(caster)
-		"red_bolt": return red_bolt(motion["dir"], at)
-		"blue_field": return blue_field(at)
-		"eclipse": return eclipse(at, radius * 100.0, look["time"])
 	var n := Node3D.new()
 	if motion.has("dir"):
 		var d: Vector2 = motion["dir"]
 		n.rotation.y = atan2(-d.x, -d.y)
 	var height := 1.1
+	if UltFx.build(n, look, motion, caster):
+		_hold(n, Arena.to_world(at, 1.1 if kind == "scar" else 0.0))
+		return n
+	var lift := HeroFx.build(n, look, motion, caster)
+	if lift >= 0.0:
+		_hold(n, Arena.to_world(at, lift))
+		if kind == "stone_wall":
+			_nudge(at, 0.2)
+		return n
 	match kind:
 		"vine":
 			RosnarFx.hook(n, color)                             # roste s letem hrotu, viz LineShot.render
@@ -351,84 +229,6 @@ func spell_node(look: Dictionary, motion: Dictionary, caster: Unit) -> Node3D:
 		"seedling":
 			height = 0.0
 			RosnarFx.seedling(n, radius, color)
-		"spear", "arrow", "shell", "bullet", "chain", "curse", "pearl", "cannon":
-			_projectile(n, kind, color)
-		"quake":
-			height = 0.05
-			for i in 7:
-				_part(n, Models.prism(0.0, 0.16 + 0.04 * (i % 3), 0.7 + 0.25 * (i % 2), 5), Models.mat(color.darkened(0.45), 0.8, 0.0, 0.5),
-					Vector3((i - 3) * 0.27, 0.2, absf(i - 3) * 0.16), Vector3(-0.35, 0, (3 - i) * 0.12))
-			_part(n, Models.tube([Vector3(0, 0.25, -0.4), Vector3(0, 0.3, 0.3), Vector3(0, 0.1, 2.2)], [0.1, 0.9, 0.0]), _glow(color, 0.35))
-			_light(n, color, 4.0, 3.0)
-		"geyser", "sunfall", "moonfall", "rain":
-			height = 0.0
-			var ring := marker(0, color, 1.8)
-			ring.scale = Vector3.ONE * radius
-			ring.material_override.set_shader_parameter("fill", 0.18)
-			n.add_child(ring)
-			var grow := marker(0, color, 1.0)
-			grow.material_override.set_shader_parameter("fill", 0.3)
-			grow.scale = Vector3.ONE * 0.05
-			n.add_child(grow)
-			var wait: float = maxf(0.1, motion.get("life", 0.8))
-			if kind == "rain":
-				_rain(n, radius, color, wait)
-			elif kind != "geyser":
-				var ball := _part(n, Models.sphere(0.8), Models.mat(color, 0.4, 0.0, 4.0), Vector3(0, 13, -3))
-				_light(ball, color, 12.0, 5.0, 0.0)
-				ball.create_tween().tween_property(ball, "position", Vector3(0, 0.6, 0), wait).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-			grow.create_tween().tween_property(grow, "scale", Vector3.ONE * radius, wait)
-		"dusk", "storm", "depth", "lava":
-			height = 0.0
-			var swirl := marker(2, color, 1.4)
-			swirl.scale = Vector3.ONE * radius
-			n.add_child(swirl)
-			_light(n, color, radius * 2.2, 3.0, 1.0)
-			if kind == "depth":
-				var dome := Models.sphere(radius)
-				_part(n, dome, _glow(color, 0.16))
-			elif kind == "lava":
-				for i in 10:
-					var o := Vector3(sin(i * 2.4), 0, cos(i * 2.4)) * radius * (0.25 + 0.07 * i)
-					_part(n, Models.box(0.5, 0.05, 0.16), Models.mat(Color(1.0, 0.4, 0.08), 0.4, 0.0, 3.0), o + Vector3(0, 0.05, 0), Vector3(0, i * 1.3, 0))
-			elif kind == "dusk":
-				for i in 7:
-					_part(n, Models.sphere(0.09), Models.mat(color.lerp(Color(0.5, 0.5, 1.0), i / 7.0), 0.4, 0.0, 4.0), Vector3(sin(i * 0.9), 0, cos(i * 0.9)) * radius * 0.7 + Vector3(0, 0.5 + 0.2 * (i % 3), 0))
-		"stone_wall":
-			height = 0.0
-			var rock := Models.mat(Color(0.32, 0.27, 0.25), 0.95)
-			var hot := Models.mat(Color(1.0, 0.4, 0.1), 0.4, 0.0, 2.5)
-			for i in 7:
-				var x := (i - 3) / 3.0 * radius
-				var b := Models.add(n, Models.box(radius * 0.36, 2.0 + 0.4 * (i % 2), 0.85), rock, Vector3(x, -1.6, 0), Vector3(0.05, 0.1 * ((i % 3) - 1), 0))
-				_part(b, Models.box(0.09, 1.2, 0.88), hot)
-				b.create_tween().tween_property(b, "position:y", 0.95, 0.22 + 0.03 * i).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		"light_wall":
-			height = 0.0
-			var pane := _part(n, Models.box(radius * 2.0, 2.4, 0.06), _glow(color, 0.38), Vector3(0, 1.2, 0))
-			for i in 5:
-				_part(n, Models.box(0.07, 2.6, 0.1), Models.mat(color, 0.3, 0.0, 3.5), Vector3((i - 2) * radius * 0.5, 1.3, 0))
-			_light(n, color, 6.0, 3.0, 1.2)
-			pane.scale.y = 0.1
-			pane.create_tween().tween_property(pane, "scale:y", 1.0, 0.18)
-		"trap":
-			height = 0.0
-			for i in 6:
-				var o := Vector3(sin(TAU * i / 6.0), 0, cos(TAU * i / 6.0))
-				_part(n, Models.tube([o * 0.75, o * 0.6 + Vector3(0, 0.35, 0), o * 0.2 + Vector3(0, 0.28, 0)], [0.07, 0.05, 0.01], 6), Models.mat(Color(0.32, 0.25, 0.14), 0.9))
-			_part(n, Models.sphere(0.12), Models.mat(color, 0.4, 0.0, 2.5), Vector3(0, 0.15, 0))
-			n.set_meta("owner_only", caster.team)
-		"seed":
-			height = 0.0
-			_part(n, Models.prism(0.02, 0.05, 1.0, 5), Models.mat(Color(0.35, 0.5, 0.2), 0.8), Vector3(0, 0.5, 0))
-			_part(n, Models.sphere(0.2), Models.mat(color, 0.3, 0.0, 4.0), Vector3(0, 1.1, 0))
-			_light(n, color, 7.0, 3.0, 1.1)
-		"coin":
-			height = 0.0
-			var coin := _part(n, Models.prism(0.24, 0.24, 0.06, 18), Models.mat(Color(1.0, 0.78, 0.25), 0.25, 0.7, 1.0), Vector3(0, 0.55, 0), Vector3(PI / 2, 0, 0))
-			coin.create_tween().set_loops().tween_property(coin, "rotation:y", TAU, 1.4).from(0.0)
-			_light(n, Color(1.0, 0.75, 0.3), 2.2, 1.5)
-			n.set_meta("owner_only", caster.team)
 	_hold(n, Arena.to_world(at, height))
 	return n
 
@@ -490,100 +290,76 @@ func root_snap(a: Vector2, b: Vector2, color: Color) -> void:
 		_nudge((a + b) * 0.5, 0.2)
 
 
+# --- Ultimátky a nové spelly, vzhled je v UltFx ---
+
+func devour(from: Vector2, to: Vector2, color: Color) -> void:
+	if shown(from):
+		UltFx.devour(self, Arena.to_world(from, 1.1), Arena.to_world(to, 2.1), color)
+
+
+func scars(h: Hero, time: float, color: Color) -> void:
+	if shown(h.pos):
+		UltFx.scars(h, time, color)
+
+
+func scar(h: Hero, count: int, color: Color) -> void:
+	if shown(h.pos):
+		UltFx.scar(h, count, color)
+
+
+func cave_in(at: Vector2, radius: float, color: Color) -> void:
+	if shown(at):
+		UltFx.cave_in(self, Arena.to_world(at), radius * 0.01, color)
+		_nudge(at, 0.4)
+
+
+func contract(u: Unit, time: float, color: Color) -> void:
+	if shown(u.pos):
+		UltFx.contract(u, time, color)
+
+
+func contract_paid(u: Unit, to: Unit, gold: bool) -> void:
+	if shown(u.pos):
+		UltFx.contract_paid(self, u, to, gold)
+
+
+func bet(u: Unit, time: float, color: Color) -> void:
+	if shown(u.pos):
+		UltFx.bet(u, time, color)
+
+
+func debt(u: Unit, time: float, color: Color) -> void:
+	if shown(u.pos):
+		UltFx.debt(u, time, color)
+
+
 func bloom(at: Vector2, color: Color) -> void:
-	wave(at, 220.0, color, 0.7, 2.2)
-	burst(Arena.to_world(at, 0.5), color, 34, 5.0, 0.09, 0.9)
-
-
-func _projectile(n: Node3D, kind: String, color: Color) -> void:
-	var hot := Models.mat(color.lightened(0.35), 0.3, 0.0, 5.0)
-	var tail := _glow(color, 0.5)
-	match kind:
-		"spear":
-			_part(n, Models.tube([Vector3(0, 0, -1.3), Vector3(0, 0, -0.7), Vector3(0, 0, 0.9)], [0.0, 0.17, 0.04], 6), hot)
-			_part(n, Models.tube([Vector3(0, 0, -1.0), Vector3(0, 0, 0), Vector3(0, 0, 2.6)], [0.1, 0.4, 0.0]), tail)
-		"arrow":
-			_part(n, Models.tube([Vector3(0, 0, -0.9), Vector3(0, 0, -0.6), Vector3(0, 0, 0.7)], [0.0, 0.08, 0.03], 5), hot)
-			_part(n, Models.tube([Vector3(0, 0, -0.6), Vector3(0, 0, 0), Vector3(0, 0, 2.0)], [0.04, 0.2, 0.0], 6), tail)
-		"bullet":
-			_part(n, Models.sphere(0.13), hot)
-			_part(n, Models.tube([Vector3(0, 0, -0.1), Vector3(0, 0, 0.2), Vector3(0, 0, 2.4)], [0.1, 0.18, 0.0], 6), tail)
-		"shell", "cannon":
-			var k := 2.6 if kind == "cannon" else 1.0
-			var core := ShaderMaterial.new()
-			core.shader = load("res://shaders/dark_sphere.gdshader")
-			_part(n, Models.sphere(0.26 * k), core)
-			_part(n, Models.tube([Vector3(0, 0, -0.4 * k), Vector3(0, 0, 0), Vector3(0, 0, 2.6 * k)], [0.1 * k, 0.42 * k, 0.0]), tail)
-		"chain":
-			for i in 9:
-				var link := TorusMesh.new()
-				link.inner_radius = 0.07
-				link.outer_radius = 0.14
-				link.rings = 10
-				link.ring_segments = 6
-				_part(n, link, Models.mat(Color(0.75, 0.6, 0.45), 0.4, 0.8, 0.4), Vector3(0, 0, i * 0.2), Vector3(0, 0, PI / 2 * (i % 2)))
-			_part(n, Models.prism(0.0, 0.2, 0.5, 4), hot, Vector3(0, 0, -0.3), Vector3(-PI / 2, 0, 0))
-		"curse":
-			for i in 4:
-				_part(n, Models.tube([Vector3(sin(i * 1.6) * 0.3, cos(i * 1.6) * 0.3, -0.3), Vector3(sin(i * 1.6 + 1.0) * 0.35, cos(i * 1.6 + 1.0) * 0.35, 0.5), Vector3(0, 0, 1.7)], [0.03, 0.08, 0.0], 5), Models.mat(Color(0.92, 0.88, 0.7), 0.9, 0.0, 0.7))
-			_part(n, Models.sphere(0.2), hot)
-		"pearl":
-			var dark := Models.mat(Color(0.12, 0.05, 0.2), 0.08, 0.6)
-			dark.rim_enabled = true
-			_part(n, Models.sphere(0.24), dark)
-			_part(n, Models.sphere(0.34), _glow(color, 0.3))
-			_part(n, Models.tube([Vector3(0, 0, -0.1), Vector3(0, 0, 0.3), Vector3(0, 0, 2.0)], [0.1, 0.24, 0.0], 7), tail)
-	_light(n, color, 6.0 if kind == "cannon" else 4.0, 3.5, 0.0)
-
-
-func _rain(n: Node3D, radius: float, color: Color, time: float) -> void:
-	var p := CPUParticles3D.new()
-	p.amount = 60
-	p.lifetime = 0.5
-	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	p.emission_box_extents = Vector3(radius * 0.75, 0.2, radius * 0.75)
-	p.position.y = 8.0
-	p.direction = Vector3.DOWN
-	p.spread = 2.0
-	p.initial_velocity_min = 15.0
-	p.initial_velocity_max = 18.0
-	var m := Models.prism(0.02, 0.05, 1.1, 4)
-	m.material = Models.mat(color, 0.4, 0.0, 3.0)
-	p.mesh = m
-	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	n.add_child(p)
-	n.create_tween().tween_property(p, "emitting", false, 0.0).set_delay(maxf(0.1, time - 0.4))
+	if shown(at):
+		HeroFx.bloom(self, Arena.to_world(at), color)
 
 
 func spell_end(node: Node3D, look: Dictionary, at: Vector2) -> void:
-	if look["kind"] in ["stone_wall", "light_wall"]:
-		var t := node.create_tween()
-		t.tween_property(node, "position:y", -2.6, 0.3).set_ease(Tween.EASE_IN)
-		t.tween_callback(node.queue_free)
-		return
 	if look["kind"] == "coin":
-		burst(Arena.to_world(at, 0.5), Color(1.0, 0.8, 0.3), 8, 3.0, 0.05, 0.35)
+		burst(Arena.to_world(at, 0.5), Color(1.0, 0.8, 0.3), 14, 4.0, 0.07, 0.45)
+	if UltFx.close(node, look) or HeroFx.close(node, look):
+		return
 	node.queue_free()
 
 
 func impact(u: Unit, color: Color) -> void:
-	var at := u.visual_position() + Vector3(0, u.height * 0.5, 0)
-	burst(at, color, 22, 7.5, 0.08, 0.45)
-	flash(at, color, 5.0, 6.0, 0.2)
-	wave(u.pos, 140.0, color, 0.3, 2.0)
+	if shown(u.pos):
+		HeroFx.hit(self, u.visual_position() + Vector3(0, u.height * 0.5, 0), u.visual_position(), color)
 
 
 func ring(at: Vector2, radius: float, color: Color) -> void:
-	wave(at, radius, color, 0.45, 2.4)
-	burst(Arena.to_world(at, 0.5), color, 16, 4.5, 0.07, 0.5)
+	if shown(at):
+		HeroFx.ring(self, Arena.to_world(at), radius * 0.01, color)
 
 
 func blast(at: Vector2, radius: float, color: Color) -> void:
-	wave(at, radius * 1.1, color, 0.45, 2.8)
-	burst(Arena.to_world(at, 0.8), color, 34, 9.0, 0.12, 0.6)
-	burst(Arena.to_world(at, 0.3), Color(0.25, 0.22, 0.28), 14, 7.0, 0.18, 0.7, 0.05)
-	flash(Arena.to_world(at, 1.4), color, 9.0, 9.0, 0.35)
-	_nudge(at, 0.14)
+	if shown(at):
+		HeroFx.blast(self, Arena.to_world(at), radius * 0.01, color)
+		_nudge(at, 0.14)
 
 
 func _nudge(at: Vector2, amount: float) -> void:
@@ -632,28 +408,16 @@ func swing(h: Hero, at: Vector2, color: Color) -> void:
 
 
 func beam(from: Vector2, to: Vector2, color: Color, width: float) -> void:
-	if not shown(from) and not shown(to):
-		return
-	var length := from.distance_to(to) * 0.01
-	var n := Node3D.new()
-	var m := _glow(color, 0.85, 2.0)
-	var core := _glow(Color.WHITE, 0.9, 1.6)
-	var r := width * 0.01
-	_part(n, Models.tube([Vector3(0, 0, 0), Vector3(0, 0, -length * 0.1), Vector3(0, 0, -length)], [0.02, r * 0.55, r * 0.55], 10), m)
-	_part(n, Models.tube([Vector3(0, 0, 0), Vector3(0, 0, -length * 0.1), Vector3(0, 0, -length)], [0.01, r * 0.2, r * 0.2], 8), core)
-	var d := to - from
-	n.rotation.y = atan2(-d.x, -d.y)
-	_hold(n, Arena.to_world(from, 1.2))
-	var t := n.create_tween()
-	t.tween_property(m, "albedo_color:a", 0.0, 0.35)
-	t.parallel().tween_property(core, "albedo_color:a", 0.0, 0.25)
-	t.tween_callback(n.queue_free)
-	flash(Arena.to_world((from + to) * 0.5, 1.2), color, 8.0, 6.0, 0.3)
+	if shown(from) or shown(to):
+		HeroFx.beam(self, Arena.to_world(from, 1.2), Arena.to_world(to, 1.2), color, width * 0.01)
 
 
 func tracer(from: Unit, to: Unit, color: Color) -> void:
-	beam(from.pos, to.pos, color, 9.0)
-	burst(to.visual_position() + Vector3(0, to.height * 0.5, 0), color, 6, 4.0, 0.06, 0.3)
+	if not shown(from.pos) and not shown(to.pos):
+		return
+	var at := to.visual_position() + Vector3(0, to.height * 0.5, 0)
+	HeroFx.beam(self, from.visual_position() + Vector3(0, from.height * 0.6, 0), at, Color(1.0, 0.8, 0.45), 0.09)
+	HeroFx.hit(self, at, to.visual_position(), color, 0.5)
 
 
 ## Stopa za hrdinou při skoku.
@@ -671,38 +435,20 @@ func trail(h: Unit, time: float, color: Color) -> void:
 
 
 func geyser(at: Vector2, radius: float, color: Color) -> void:
-	blast(at, radius, color)
-	if not shown(at):
-		return
-	var n := Node3D.new()
-	var m := _glow(color, 0.55)
-	_part(n, Models.tube([Vector3.ZERO, Vector3(0, 1.5, 0), Vector3(0, 3.6, 0), Vector3(0, 4.6, 0)], [radius * 0.009, radius * 0.006, radius * 0.007, 0.0], 14), m)
-	_hold(n, Arena.to_world(at))
-	n.scale = Vector3(1, 0.1, 1)
-	var t := n.create_tween()
-	t.tween_property(n, "scale:y", 1.0, 0.14).set_ease(Tween.EASE_OUT)
-	t.tween_property(m, "albedo_color:a", 0.0, 0.5)
-	t.tween_callback(n.queue_free)
+	if shown(at):
+		HeroFx.geyser(self, Arena.to_world(at), radius * 0.01, color)
+		_nudge(at, 0.2)
 
 
 ## Záře kolem hrdiny po dobu účinku.
 func aura(h: Unit, time: float, color: Color) -> void:
-	if not shown(h.pos):
-		return
-	var n := Node3D.new()
-	var m := marker(0, color, 2.0)
-	m.scale = Vector3.ONE * (h.radius * 0.01 + 0.5)
-	n.add_child(m)
-	_part(n, Models.tube([Vector3(0, 0.05, 0), Vector3(0, 1.2, 0), Vector3(0, 2.4, 0)], [h.radius * 0.012 + 0.25, h.radius * 0.011 + 0.2, 0.1], 18), _glow(color, 0.16))
-	_light(n, color, 4.0, 2.0, 1.0)
-	h.add_child(n)
-	n.create_tween().tween_interval(time).finished.connect(n.queue_free)
+	if shown(h.pos):
+		HeroFx.aura(h, time, color)
 
 
 func heal(h: Unit, _amount: float) -> void:
-	var green := Color(0.4, 1.0, 0.55)
-	wave(h.pos, 130.0, green, 0.5, 1.8)
-	burst(h.visual_position() + Vector3(0, 0.6, 0), green, 18, 4.0, 0.08, 0.8, 3.0)
+	if shown(h.pos):
+		HeroFx.heal(h)
 
 
 func volcano(at: Vector2, radius: float) -> void:
@@ -711,26 +457,8 @@ func volcano(at: Vector2, radius: float) -> void:
 
 
 func puddle(at: Vector2, color: Color) -> void:
-	burst(Arena.to_world(at, 0.3), Color(0.06, 0.12, 0.16), 26, 3.0, 0.2, 0.7, 0.4)
-	wave(at, 200.0, color, 0.6, 1.4)
-
-
-## Odpočet nad označeným soupeřem.
-func clock(u: Unit, time: float, color: Color) -> void:
-	if not shown(u.pos):
-		return
-	var n := Node3D.new()
-	var face := TorusMesh.new()
-	face.inner_radius = 0.38
-	face.outer_radius = 0.45
-	_part(n, face, Models.mat(color, 0.3, 0.0, 3.5), Vector3.ZERO, Vector3(PI / 2, 0, 0))
-	var hand := Models.pivot(n, "Hand")
-	_part(hand, Models.prism(0.0, 0.07, 0.42, 4), Models.mat(Color.WHITE, 0.3, 0.0, 2.5), Vector3(0, 0.2, 0))
-	n.position.y = u.height + 1.0
-	u.add_child(n)
-	var t := n.create_tween()
-	t.tween_property(hand, "rotation:z", -TAU, time)
-	t.tween_callback(n.queue_free)
+	if shown(at):
+		HeroFx.splash(self, Arena.to_world(at), color)
 
 
 ## Průsvitný dvojník sekne po cíli a zmizí.
@@ -739,8 +467,7 @@ func echo(h: Hero, at: Vector2) -> void:
 		return
 	var dir := (at - h.pos).normalized()
 	var from := at - dir.rotated(randf_range(-1.3, 1.3)) * 150.0
-	var n := _shade(h, from, 0.35)
-	n.rotation.y = atan2(from.x - at.x, from.y - at.y)
+	var n := UltFx.shade(self, h, Arena.to_world(from), atan2(from.x - at.x, from.y - at.y), 0.4, "uder1", Color(1.0, 0.85, 0.5))
 	n.create_tween().tween_property(n, "position", Arena.to_world(at - (at - from).normalized() * 60.0), 0.18)
 	arc(from, (at - from).normalized(), 190.0, 100.0, Color(1.0, 0.85, 0.5))
 
@@ -748,72 +475,37 @@ func echo(h: Hero, at: Vector2) -> void:
 ## Obrys hrdiny zůstane stát na místě.
 func ghost(h: Hero, at: Vector2, time: float) -> void:
 	if shown(at):
-		_shade(h, at, time)
-
-
-func _shade(h: Hero, at: Vector2, time: float) -> Node3D:
-	var n := Node3D.new()
-	var m := _glow(Color(1.0, 0.8, 0.45), 0.4)
-	_part(n, Models.tube([Vector3(0, 0.05, 0), Vector3(0, 0.8, 0), Vector3(0, 1.5, 0), Vector3(0, 1.75, 0)], [0.32, 0.24, 0.36, 0.1], 10), m)
-	_part(n, Models.sphere(0.18), m, Vector3(0, 1.98, 0))
-	_part(n, Models.box(0.06, 0.12, 1.3), m, Vector3(0.4, 1.3, -0.6), Vector3(0.3, 0, 0))
-	n.rotation.y = atan2(-h.facing.x, -h.facing.y)
-	_hold(n, Arena.to_world(at))
-	var t := create_tween()
-	t.tween_interval(time * 0.6)
-	t.tween_property(m, "albedo_color:a", 0.0, time * 0.4)
-	t.tween_callback(n.queue_free)
-	return n
+		UltFx.shade(self, h, Arena.to_world(at), atan2(-h.facing.x, -h.facing.y), time, "klid", Color(1.0, 0.85, 0.5))
 
 
 func dig(at: Vector2) -> void:
-	burst(Arena.to_world(at, 0.2), Color(0.28, 0.2, 0.13), 40, 7.0, 0.2, 0.8, 0.05)
-	wave(at, 170.0, Color(0.6, 0.45, 0.3), 0.4, 1.0)
+	if shown(at):
+		HeroFx.dig(self, Arena.to_world(at))
+		_nudge(at, 0.08)
 
 
 func roots(at: Vector2, radius: float, color: Color) -> void:
-	wave(at, radius, color, 0.6, 2.4)
-	burst(Arena.to_world(at, 0.3), color, 30, 6.0, 0.1, 0.8)
-	if not shown(at):
-		return
-	var n := Node3D.new()
-	var bark := Models.mat(Color(0.26, 0.19, 0.12), 0.95)
-	for i in 9:
-		var a := TAU * i / 9.0
-		var o := Vector3(sin(a), 0, cos(a)) * radius * 0.01 * (0.55 + 0.4 * (i % 2))
-		_part(n, Models.tube([o + Vector3(0, -0.3, 0), o * 1.05 + Vector3(0, 0.8, 0), o * 0.85 + Vector3(0, 1.5, 0), o * 0.6 + Vector3(0, 1.7, 0)], [0.16, 0.12, 0.07, 0.01], 6), bark)
-	_hold(n, Arena.to_world(at, -1.8))
-	var t := n.create_tween()
-	t.tween_property(n, "position:y", 0.0, 0.18).set_ease(Tween.EASE_OUT)
-	t.tween_interval(0.7)
-	t.tween_property(n, "position:y", -2.2, 0.35)
-	t.tween_callback(n.queue_free)
+	if shown(at):
+		HeroFx.roots(self, Arena.to_world(at), radius * 0.01, color)
 
 
 func sunburst(at: Vector2, radius: float, color: Color) -> void:
-	blast(at, radius, color)
-	if not shown(at):
-		return
-	var n := Node3D.new()
-	var m := _glow(color, 0.7)
-	for i in 10:
-		var a := TAU * i / 10.0
-		_part(n, Models.box(0.12, 0.05, radius * 0.01), m, Vector3(sin(a), 0, cos(a)) * radius * 0.005, Vector3(0, a, 0))
-	_hold(n, Arena.to_world(at, 0.5))
-	n.scale = Vector3.ONE * 0.2
-	var t := n.create_tween()
-	t.tween_property(n, "scale", Vector3.ONE, 0.2).set_ease(Tween.EASE_OUT)
-	t.tween_property(m, "albedo_color:a", 0.0, 0.35)
-	t.tween_callback(n.queue_free)
+	if shown(at):
+		HeroFx.blast(self, Arena.to_world(at), radius * 0.01, color)
+		HeroFx.pillar(self, Arena.to_world(at), color, 1.6)
+		_nudge(at, 0.25)
 
 
 ## Příchod na místo oživení po návratu nebo smrti.
 func arrive(at: Vector2) -> void:
-	wave(at, 200.0, BLUE, 0.6, 1.8)
-	burst(Arena.to_world(at, 0.6), Color(0.6, 0.85, 1.0), 24, 5.0, 0.08, 0.8)
+	if shown(at):
+		HeroFx.pillar(self, Arena.to_world(at), Color(0.45, 0.75, 1.0), 1.3)
 
 
 func minion_death(u: Unit) -> void:
+	if u is Monster and (u as Monster).pose:
+		_beast_death(u as Monster)
+		return
 	burst(u.visual_position() + Vector3(0, u.height * 0.5, 0), Models.TEAM[u.team], 10, 3.5, 0.08, 0.45)
 	# Poslední rána minionem mrští.
 	var t := u.create_tween()
@@ -824,6 +516,20 @@ func minion_death(u: Unit) -> void:
 	t.tween_property(u.model, "scale", Vector3(1.25, 0.05, 1.25), 0.14).set_ease(Tween.EASE_IN)
 	t.tween_interval(0.4)
 	t.tween_callback(u.queue_free)
+
+
+## Bestie se skutečnou kostrou se svalí, dopadne do prachu a po chvíli se propadne do země.
+func _beast_death(m: Monster) -> void:
+	var fall := m.pose.die()
+	var at := m.visual_position()
+	var big := m.radius * 0.012
+	var t := m.create_tween()
+	t.tween_interval(fall * 0.55)
+	t.tween_callback(func() -> void:
+		Vfx.smoke(self, at + Vector3(0, 0.15, 0), {"ring": big * 1.4, "ring_in": big * 0.5, "amount": 26, "life": 1.3, "spread": 50.0, "speed": Vector2(0.8, 2.4), "out": 2.2, "size": Vector2(0.9, 2.0) * big, "lit": Color(0.62, 0.55, 0.46), "dark": Color(0.2, 0.16, 0.14), "color": Color(1, 1, 1, 0.34)}))
+	t.tween_interval(fall * 0.45 + 1.6)
+	t.tween_property(m.model, "position:y", -m.radius * 0.022, 1.4).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	t.tween_callback(m.queue_free)
 
 
 func collapse(u: Unit) -> void:

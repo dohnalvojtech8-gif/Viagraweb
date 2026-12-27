@@ -9,6 +9,7 @@ const KEYS := {
 	# Fyzická poloha klávesy: na české klávesnici je tu Z, na anglické Y.
 	"camera_lock": KEY_Y, "camera_center": KEY_SPACE,
 	"scoreboard": KEY_TAB, "extra_D": KEY_D, "extra_F": KEY_F, "recall": KEY_B, "shop": KEY_P, "stop": KEY_S,
+	"pay_gold": KEY_G, "pay_life": KEY_H,
 	"item_1": KEY_1, "item_2": KEY_2, "item_3": KEY_3, "item_4": KEY_4, "item_5": KEY_5, "item_6": KEY_6,
 }
 
@@ -17,7 +18,8 @@ var hero: Hero
 var camera: CameraRig
 var hud: Hud
 var hovered: Unit
-var aiming := ""
+var aiming := ""                ## schopnost Q až R, nebo D a F kladené tažením
+var _first := Vector2.INF       ## místo stisku u schopností kladených tažením
 var _hold_time := 0.0
 var _map_look := false          ## levé tlačítko na minimapě vede kameru
 var _tab_at := 0
@@ -95,6 +97,12 @@ func _mouse_ground() -> Vector2:
 	return camera.ground_point(get_viewport().get_mouse_position())
 
 
+## Místo pod myší, i když je zrovna nad minimapou.
+func _mouse_place() -> Vector2:
+	var mouse := get_viewport().get_mouse_position()
+	return hud.minimap.to_place(mouse) if hud.over_minimap(mouse) else _mouse_ground()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not game.running:
 		return
@@ -117,7 +125,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					_order(true)
 			MOUSE_BUTTON_LEFT:
 				var slot := hud.rank_button_at(get_viewport().get_mouse_position())
-				if slot != "":
+				if hud.offer_choice_at(mouse) >= 0:
+					hero.order_answer(hud.offer_choice_at(mouse) == 1)
+				elif slot != "":
 					hero.rank_up(slot)
 				elif hud.over_gold(mouse):
 					hud.shop.toggle()
@@ -136,11 +146,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				hero.rank_up(slot)
 			elif hero.can_cast(slot):
 				aiming = slot
+				_first = _mouse_ground() if hero.skill(slot).get("two", false) else Vector2.INF
 			else:
 				hud.refuse(slot)
 		elif event.is_action_released("cast_" + slot) and aiming == slot:
 			aiming = ""
-			if not hero.order_cast(slot, _mouse_ground()):
+			var done := hero.order_cast(slot, _first, _mouse_ground()) if _first.is_finite() else hero.order_cast(slot, _mouse_ground())
+			if not done:
 				hud.refuse(slot)
 	# Podržený Tab ukazuje tabulku do puštění, krátký stisk ji otevře nebo zavře.
 	if event.is_action_pressed("scoreboard"):
@@ -156,8 +168,23 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("stop"):
 		hero.order_stop()
 	for i in 2:
-		if event.is_action_pressed(["extra_D", "extra_F"][i]) and not hero.order_extra(i, _mouse_ground()):
-			hud.refuse("DF"[i])
+		var key: String = "DF"[i]
+		if Extras.ALL[hero.extras[i]].get("two", false):
+			if event.is_action_pressed("extra_" + key):
+				if hero.alive and hero.extra_cd[i] <= 0.0:
+					aiming = key
+					_first = _mouse_place()
+				else:
+					hud.refuse(key)
+			elif event.is_action_released("extra_" + key) and aiming == key:
+				aiming = ""
+				if not hero.order_extra(i, _first, _mouse_place()):
+					hud.refuse(key)
+		elif event.is_action_pressed("extra_" + key) and not hero.order_extra(i, _mouse_ground()):
+			hud.refuse(key)
+	for pay: bool in [true, false]:
+		if event.is_action_pressed("pay_gold" if pay else "pay_life"):
+			hero.order_answer(pay)
 	for i in Hero.ITEM_SLOTS:
 		if event.is_action_pressed("item_%d" % (i + 1)):
 			hero.use_item(i)
@@ -204,7 +231,7 @@ func _pick() -> Unit:
 func _process(delta: float) -> void:
 	camera.follow = Input.is_action_pressed("camera_center")
 	hovered = _pick() if game.running else null
-	if aiming != "" and (not hero.can_cast(aiming) or not game.running):
+	if aiming != "" and (not (hero.can_cast(aiming) if aiming in Hero.SLOTS else hero.alive) or not game.running):
 		aiming = ""
 	_map_look = _map_look and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	camera.look_away = _map_look
@@ -243,14 +270,25 @@ func _show_aim() -> void:
 		m.visible = false
 	if aiming == "" or not hero.alive:
 		return
-	var a := hero.skill(aiming)
 	var here := hero.visual_position()
+	if not aiming in Hero.SLOTS:
+		_show_extra(here)
+		return
+	var a := hero.skill(aiming)
 	var target := hero.kit.aim(aiming, _mouse_ground())
 	var color: Color = a["color"]
 	var reach: float = a.get("range", 0.0)
 	var type: String = a["aim"]
 	if type in ["circle", "dash", "ally", "foe"] and reach < 3000.0:
 		_ring(_reach, here, reach, Color(color, 0.55))
+	if hero.hero_id == "vandal" and aiming == "R":
+		var at: Array[Vector2] = hero.kit.holes(_first, _mouse_ground())
+		_ring(_circle, Arena.to_world(at[0]), a["radius"], color)
+		_ring(_reach, Arena.to_world(at[1]), a["radius"], color)
+		_beam(at[0], at[1], 20.0, color)
+		return
+	if not hero.kit.has_target(aiming, _mouse_ground()):
+		color = Color(1.0, 0.25, 0.2)            # sem to nejde
 	match type:
 		"line":
 			var d := (target - hero.pos).normalized()
@@ -277,6 +315,27 @@ func _show_aim() -> void:
 				_ring(_circle, Arena.to_world(target), 90.0, color)
 		_:
 			_ring(_circle, Arena.to_world(target), a.get("radius", 60.0), color)
+
+
+## Schopnosti na D a F, které se kladou tažením: kruh v místě stisku a směr k myši.
+func _show_extra(here: Vector3) -> void:
+	var d: Dictionary = Extras.ALL[hero.extras["DF".find(aiming)]]
+	var color: Color = d["color"]
+	var at := _first
+	if d.has("range"):
+		_ring(_reach, here, d["range"], Color(color, 0.55))
+		at = hero.pos + (_first - hero.pos).limit_length(d["range"])
+	_ring(_circle, Arena.to_world(at), d.get("radius", 90.0), color)
+	_beam(at, at + Extras.direction(hero, _first, _mouse_place()) * (d.get("radius", 90.0) + 350.0), 30.0, color)
+
+
+func _beam(from: Vector2, to: Vector2, width: float, color: Color) -> void:
+	var d := to - from
+	_strip.visible = d.length() > 1.0
+	_strip.position = Arena.to_world((from + to) * 0.5) + Vector3(0, 0.07, 0)
+	_strip.rotation.y = atan2(-d.x, -d.y)
+	_strip.scale = Vector3(width * 0.01 + 0.15, 1, d.length() * 0.005)
+	_strip.material_override.set_shader_parameter("color", color)
 
 
 func _ring(m: MeshInstance3D, at: Vector3, r: float, color: Color) -> void:

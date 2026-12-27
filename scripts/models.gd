@@ -195,6 +195,9 @@ static func dress_monster(m: Monster) -> void:
 	if m.type == "lekron" and ObrPose.ready_made():
 		m.pose = ObrPose.dress(m, b)
 		return
+	if ZverPose.ready_made(m.type):
+		m.pose = ZverPose.dress(m, b)
+		return
 	if _creature(b, m.type, TEAM[0]):
 		if m.type == "lekron":
 			pivot(b, "ArmL")

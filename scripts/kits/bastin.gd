@@ -1,7 +1,9 @@
 extends Kit
-## Bastin: čím méně životů, tím víc vydrží.
+## Bastin: čím méně životů, tím víc vydrží. R si pamatuje rány a hodí je zpátky (stav 1).
 
 var _teeth := 0.0
+var _mind := 0.0                       ## jak dlouho si ještě pamatuje rány
+var _scars: Array[Dictionary] = []    ## from, slot, amount, time
 
 
 func passive_text() -> String:
@@ -14,6 +16,8 @@ func _tough() -> float:
 
 func taken(amount: float, _source: Unit) -> float:
 	var out := amount * (1.0 - _tough())
+	if _mind > 0.0:
+		out *= 1.0 - hero.skill("R")["less"]
 	if _teeth > 0.0:
 		var back := out * val("W", "back")
 		later(0.0, func() -> void:
@@ -44,16 +48,60 @@ func e(p: Vector2) -> void:
 
 
 func r(_p: Vector2) -> void:
-	hero.deathless_left = val("R", "time")
-	game.show_fx("aura", [hero, hero.deathless_left, color("R")])
-	game.show_fx("ring", [hero.pos, 260.0, color("R")])
+	_scars.clear()
+	_mind = hero.skill("R")["time"]
+	state = 1
+	game.show_fx("scars", [hero, _mind, color("R")])
+
+
+## Dávky jedné schopnosti do vteřiny po sobě jsou jedna jizva.
+func on_struck(source: Hero, slot: String, amount: float) -> void:
+	if _mind <= 0.0:
+		return
+	for x in _scars:
+		if x["from"] == source and x["slot"] == slot and game.time - x["time"] < 1.0:
+			x["amount"] += amount
+			x["time"] = game.time
+			return
+	if _scars.size() < hero.skill("R")["most"]:
+		_scars.append({"from": source, "slot": slot, "amount": amount, "time": game.time})
+		game.show_fx("scar", [hero, _scars.size(), color("R")])
+
+
+func _throw_back() -> void:
+	var s := hero.skill("R")
+	state = 0
+	game.show_fx("blast", [hero.pos, s["radius"], color("R")])
+	for u in foes(hero.pos, s["radius"]):
+		hit(u, val("R", "damage"), "R")
+	for i in _scars.size():
+		var x := _scars[i]
+		var foe: Hero = x["from"]
+		var amount: float = x["amount"] * val("R", "part")
+		later(0.08 * i, func() -> void:
+			if not foe.alive or not hero.alive:
+				return
+			var shot := LineShot.new(hero, hero.pos, heading(foe.pos), s, {"kind": "scar", "color": color("R")}, func(u: Unit) -> void:
+				game.show_fx("impact", [u, color("R")])
+				hit(u, amount, "R"))
+			shot.heroes_only = true
+			shot.power = amount
+			game.add_spell(shot))
+	_scars.clear()
 
 
 func tick(delta: float) -> void:
 	super(delta)
 	_teeth = maxf(0.0, _teeth - delta)
+	if _mind > 0.0:
+		_mind -= delta
+		if _mind <= 0.0:
+			_throw_back()
 
 
 func reset() -> void:
 	super()
 	_teeth = 0.0
+	_mind = 0.0
+	state = 0
+	_scars.clear()

@@ -48,6 +48,11 @@ func _ready() -> void:
 			add_child(load("res://dev/ukazka.gd").new())
 		elif a == "--input":
 			_input_check()
+		elif a.begins_with("--novinky="):
+			var film: Node = load("res://dev/novinky.gd").new()
+			film.dir = a.get_slice("=", 1)
+			film.main = main
+			add_child(film)
 		elif a.begins_with("--effects="):
 			_effects(a.get_slice("=", 1))
 
@@ -233,9 +238,9 @@ func _check() -> void:
 	side.hp = 700.0
 	a.order_cast("R", t.pos)
 	_run(g, 1.3)
-	_expect("R stáhne ke středu", side.pos.distance_to(_m(600)) < 120.0, str(side.pos))
-	_run(g, 0.5)
-	_expect("R ubere 200", is_equal_approx(t.hp, 4800.0), str(t.hp))
+	_expect("R zpomalí o 30 %", side.slow_left > 0.0 and is_equal_approx(side.slow_amount, 0.3), str(side.slow_amount))
+	_run(g, 2.2)
+	_expect("R ubere 180", is_equal_approx(t.hp, 4820.0), str(t.hp))
 	var from := a.pos
 	a.order_cast("E", a.pos + _m(0, 400))
 	_expect("E skryje", a.untargetable)
@@ -502,8 +507,8 @@ func _input_check() -> void:
 	await _mouse(pick.rect_of("hero_dark-horn").get_center(), MOUSE_BUTTON_LEFT)
 	_expect("Výběr jde změnit", pick.mine()["hero"] == "dark-horn")
 	await _mouse(pick.rect_of("extra_proud").get_center(), MOUSE_BUTTON_LEFT)
-	await _mouse(pick.rect_of("extra_stit").get_center(), MOUSE_BUTTON_LEFT)
-	_expect("Kliknutí vybere D a F", pick.mine()["extras"] == ["proud", "stit"], str(pick.mine()["extras"]))
+	await _mouse(pick.rect_of("extra_dluh").get_center(), MOUSE_BUTTON_LEFT)
+	_expect("Kliknutí vybere D a F", pick.mine()["extras"] == ["proud", "dluh"], str(pick.mine()["extras"]))
 	await _mouse(pick.rect_of("slot_5").get_center(), MOUSE_BUTTON_LEFT)
 	_expect("Počítač jde vypnout", pick.match_.slots[5]["who"] == MatchSetup.Who.EMPTY)
 	await _mouse(pick.rect_of("go").get_center(), MOUSE_BUTTON_LEFT)
@@ -515,7 +520,7 @@ func _input_check() -> void:
 	_expect("Do boje postaví zápas bez vypnutého počítače", g != null and g.heroes.size() == 9)
 	var a := g.hero_of(0, "Midlaner")
 	var b := g.hero_of(1, "Midlaner")
-	_expect("Hraje vybraný hrdina", g.running and not main.menu.visible and a.hero_id == "dark-horn" and a.extras == (["proud", "stit"] as Array[String]))
+	_expect("Hraje vybraný hrdina", g.running and not main.menu.visible and a.hero_id == "dark-horn" and a.extras == (["proud", "dluh"] as Array[String]))
 	g.controllers.clear()
 	for h in g.heroes:
 		h.order_stop()

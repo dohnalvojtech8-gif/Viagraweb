@@ -21,6 +21,8 @@ var by_id := {}
 var _next_id := 1
 var _next_spell := 1
 var barriers: Array[Barrier] = []
+var pits: Array[Pit] = []
+var by_spell: Spell                     ## střela nebo plocha, která právě zasahuje
 var _auras := {}
 var _aura_wait := 0.0
 var running := false
@@ -116,6 +118,8 @@ func dress(u: Unit) -> void:
 		Models.dress_monster(u as Monster)
 	elif u is Structure:
 		Models.dress_structure(u as Structure)
+	elif u is GuardTree:
+		UltFx.dress_tree(u as GuardTree)
 
 
 func _build_side(team: int) -> void:
@@ -202,18 +206,23 @@ func tick(delta: float) -> void:
 
 func _tick_spells(delta: float) -> void:
 	for s: Spell in spells.duplicate():
-		if not s.done:
+		if not s.done and not s.frozen:
 			s.tick(delta)
 		if s.done:
 			end_spell(s)
 
 
 func end_spell(s: Spell) -> void:
+	if not spells.has(s):
+		return
 	s.done = true
 	s.cleanup()
 	spells.erase(s)
 	if s is Barrier:
 		barriers.erase(s)
+	elif s is Pit and pits.has(s):
+		pits.erase(s)
+		_block_pit(s as Pit, false)
 	if hosting:
 		outbox.append(["end", s.id, s])
 
@@ -234,7 +243,7 @@ func look() -> void:
 
 func _look_at(u: Unit) -> void:
 	for team in 2:
-		u.seen[team] = u.team == team or u.is_structure() or (u.stealth_left <= 0.0 and can_see_place(team, u.pos))
+		u.seen[team] = u.team == team or (u.is_structure() and u.kind != Unit.Kind.TREE) or (u.stealth_left <= 0.0 and can_see_place(team, u.pos))
 
 
 func can_see_place(team: int, p: Vector2) -> bool:
@@ -418,7 +427,10 @@ func _tile(p: Vector2) -> Vector2i:
 ## Do každého čtverce mapy zapíše stavby, které mohou v okolí překážet.
 func _map_structures() -> void:
 	_near.clear()
-	for s in structures:
+	var all: Array[Unit] = []
+	all.assign(structures)
+	all.append_array(units.filter(func(u: Unit) -> bool: return u is GuardTree))
+	for s in all:
 		if not s.alive:
 			continue
 		for y in [-1, 0, 1]:
@@ -439,8 +451,10 @@ func resolve_position(p: Vector2, r: float) -> Vector2:
 	for w in barriers:
 		if w.solid:
 			out = w.push_out(out, r)
-	for s: Structure in standing_near(out):
-		if not s.alive:
+	for h in pits:
+		out = h.push_out(out, r)
+	for s: Unit in standing_near(out):
+		if not is_instance_valid(s) or not s.alive:
 			continue
 		var gap := s.radius + r
 		var d := out - s.pos
@@ -449,13 +463,60 @@ func resolve_position(p: Vector2, r: float) -> Vector2:
 	return out
 
 
+func open_pit(p: Pit) -> void:
+	pits.append(p)
+	_block_pit(p, true)
+
+
+func _block_pit(p: Pit, solid: bool) -> void:
+	nav.block(p.center, p.radius, solid)
+	if not solid:
+		for other in pits:
+			nav.block(other.center, other.radius, true)
+
+
+## Jáma nesmí být u věží ani v základně a nesmí nikde úplně zavřít cestu.
+func pit_allowed(at: Vector2, r: float) -> bool:
+	for team in 2:
+		if at.distance_to(Arena.core_point(team)) < Balance.PIT_FROM_CORE or at.distance_to(Arena.spawn_point(team)) < Balance.PIT_FROM_CORE:
+			return false
+	for u in units:
+		if u.is_structure() and u.alive and u.pos.distance_to(at) < r + u.radius + Balance.PIT_FROM_TOWER:
+			return false
+	for p in pits:
+		if p.center.distance_to(at) < p.radius + r + 200.0:
+			return false
+	return nav.way_around(at, r)
+
+
+# --- Věčný strom ---
+
+func plant(h: Hero, at: Vector2) -> GuardTree:
+	var t := GuardTree.new()
+	t.setup(self, h.team, at)
+	t.configure(h, h.value("R", "hp"), h.value("R", "damage"))
+	add_unit(t)
+	nav.block(t.pos, t.radius, true)
+	_map_structures()
+	for u in units:
+		if u != t and u.alive and u.movable():
+			u.pos = resolve_position(u.pos, u.radius)
+	return t
+
+
+func uproot(t: GuardTree) -> void:
+	nav.block(t.pos, t.radius, false)
+	units.erase(t)
+	_map_structures()
+
+
 ## Směr k cíli, který obejde stavbu stojící v cestě.
 func steer(u: Unit, target: Vector2) -> Vector2:
 	var to := target - u.pos
 	var dist := to.length()
 	var heading := to / maxf(dist, 0.001)
-	for s: Structure in standing_near(u.pos):
-		if not s.alive or s == u.attack_target:
+	for s: Unit in standing_near(u.pos):
+		if not is_instance_valid(s) or not s.alive or s == u.attack_target:
 			continue
 		var gap := s.radius + u.radius + 12.0
 		var rel := s.pos - u.pos
@@ -541,6 +602,10 @@ func strike(source: Unit, victim: Unit, amount: float) -> void:
 func deal(source: Unit, victim: Unit, amount: float, tag := "") -> void:
 	if not can_harm(source, victim):
 		return
+	if by_spell:
+		if by_spell.credit:
+			source = by_spell.credit
+		amount *= by_spell.mult
 	var hero := source as Hero
 	var target := victim as Hero
 	var ability := tag != "" and tag != "thorn"
@@ -552,6 +617,8 @@ func deal(source: Unit, victim: Unit, amount: float, tag := "") -> void:
 			k += Items.sum(hero.items, "ability")
 		if has_aura(hero, "power"):
 			k += Items.AURA_POWER
+		if target and hero.bet_on == target:
+			k += Extras.ALL["sazka"]["bonus"]
 		amount *= k
 		if tag == "" and not victim.is_structure():
 			crit = rng.randf() < Items.sum(hero.items, "crit")
@@ -566,6 +633,8 @@ func deal(source: Unit, victim: Unit, amount: float, tag := "") -> void:
 			target.attack_taken += amount
 		if hero:
 			amount *= lead(hero, target)
+			if tag in Hero.SLOTS:
+				target.kit.on_struck(hero, tag, amount)
 		amount = _defend(hero, target, amount, ability, tag)
 	for s in victim.shields:
 		var eaten := minf(s["amount"], amount)
@@ -573,7 +642,11 @@ func deal(source: Unit, victim: Unit, amount: float, tag := "") -> void:
 		amount -= eaten
 	if victim.deathless_left > 0.0:
 		amount = minf(amount, maxf(0.0, victim.hp - 1.0))
-	victim.hp -= amount
+	if target and target.debt_left > 0.0:
+		target.debt += amount
+		target.debt_to = source
+	else:
+		victim.hp -= amount
 	if not headless:
 		victim.flinch(source, amount / victim.max_hp)
 		_shake_for(source, victim, amount, tag)
@@ -596,13 +669,33 @@ func deal(source: Unit, victim: Unit, amount: float, tag := "") -> void:
 		if hero.alive and tag != "thorn" and not victim.is_structure():
 			hero.hp = minf(hero.max_hp, hero.hp + amount * Items.sum(hero.items, "spellsteal" if ability else "lifesteal"))
 		hero.kit.on_dealt(victim, amount)
+	elif source is GuardTree and target:
+		var by := (source as GuardTree).planter
+		target.last_hero = by
+		target.last_hero_time = time
+		target.hurt_by[by] = time
 	_show_number(source, victim, amount, tag, crit)
 	if victim.hp <= 0.0:
 		_kill(source, victim)
 	if target and hero and tag == "" and hero.alive:
 		var back := Items.sum(target.items, "reflect")
 		if back > 0.0:
+			var spell := by_spell
+			by_spell = null
 			deal(target, hero, amount * back, "thorn")
+			by_spell = spell
+
+
+## Přímá ztráta životů, kterou nic nezmírní: splátka dluhu a cena Orsekovy smlouvy.
+func collect(victim: Hero, amount: float, to: Unit) -> void:
+	if not victim.alive:
+		return
+	if victim.deathless_left > 0.0:
+		amount = minf(amount, maxf(0.0, victim.hp - 1.0))
+	victim.hp -= amount
+	victim.hurt_time = time
+	if victim.hp <= 0.0:
+		_kill(to, victim)
 
 
 ## Náskok v úrovních je v souboji hrdinů znát oběma směry.
@@ -701,6 +794,12 @@ func _kill(source: Unit, victim: Unit) -> void:
 			_reward_minion(hero, victim as Minion)
 			units.erase(victim)
 			dispose(victim)
+		Unit.Kind.TREE:
+			var t := victim as GuardTree
+			if hero:
+				give_gold(hero, t.planter.data["R"]["bounty"], t)
+			t.planter.kit.on_felled()
+			dispose(victim)
 		Unit.Kind.MONSTER:
 			var m := victim as Monster
 			units.erase(victim)
@@ -796,8 +895,12 @@ func _reward_hero_kill(killer: Hero, victim: Hero) -> void:
 	if killer == null and time - victim.last_hero_time <= Balance.KILL_CREDIT_TIME:
 		killer = victim.last_hero
 	show_fx("hero_death", [victim])
+	for h in heroes:
+		if h.bet_on == victim:
+			h.win_bet()
 	var bounty := _bounty(victim)
 	if killer:
+		killer.forgive()
 		killer.kills += 1
 		killer.spree += 1
 		if killer.alive and killer.level - victim.level >= Balance.LEAD_FROM:
@@ -827,6 +930,7 @@ func _reward_assists(killer: Hero, victim: Hero) -> void:
 			helpers.append(h)
 	for h in helpers:
 		h.assists += 1
+		h.forgive()
 		give_gold(h, Balance.ASSIST_GOLD / helpers.size(), victim)
 
 

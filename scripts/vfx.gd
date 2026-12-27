@@ -28,7 +28,7 @@ static func shader(name: String, o := {}) -> ShaderMaterial:
 		"dym": m.set_shader_parameter("sheet", tex("dym"))
 		"castice": m.set_shader_parameter("sheet", tex("castice"))
 		"zem": m.set_shader_parameter("cracks", tex("praskliny"))
-		"kura", "upon":
+		"kura", "upon", "kamen":
 			m.set_shader_parameter("bark", tex("kura"))
 			m.set_shader_parameter("bark_n", tex("kura-n"))
 	if name != "dym" and name != "castice":

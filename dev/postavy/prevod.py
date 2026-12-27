@@ -199,14 +199,14 @@ def matte(im, low=0.62, metal=0.5):
     return Image.fromarray(a)
 
 
-def show(path, out, height=2.0, spin=0.0, b=None):
+def show(path, out, height=2.0, spin=0.0, b=None, wide=1.1):
     """Zepředu a z boku s mřížkou po desetině výšky, pro zadání kloubů."""
     from PIL import ImageDraw
     v, f, uv, mat = load(path, height, spin)
     tx = np.asarray(mat.baseColorTexture.convert("RGB"))
     h, w = tx.shape[:2]
     S = 900
-    k = S / (height * 1.1)
+    k = S / (height * wide)
     pic = Image.new("RGB", (S * 2, S), (40, 40, 46))
     rng = np.random.default_rng(0)
     tri = v[f]

@@ -1,14 +1,12 @@
 class_name ObrPose
-extends RefCounted
+extends MonsterPose
 ## Lekron se skutečnou kostrou (assets/prisery/lekron.glb): dýchá, kráčí, bije pěstmi do země.
 
 const HEIGHT := 5.6
 const HIT := 0.8                      ## ve kterém dílu úderu dopadnou pěsti
 
 var giant: Monster
-var player: AnimationPlayer
 var body: Node3D
-var _now := ""
 var _winding := false
 var _busy := 0.0
 var _hp := 0.0
@@ -51,13 +49,6 @@ static func dress(m: Monster, b: Node3D) -> ObrPose:
 	chest.add_child(l)
 	p._play("klid", 1.0, 0.0)
 	return p
-
-
-func _play(clip: String, speed := 1.0, blend := 0.35) -> void:
-	if _now != clip:
-		player.play(clip, blend)
-	_now = clip
-	player.speed_scale = speed
 
 
 func animate(delta: float) -> void:

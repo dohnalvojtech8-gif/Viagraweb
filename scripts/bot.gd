@@ -60,6 +60,7 @@ func tick(delta: float) -> void:
 		return
 	if hero.untargetable or hero.cast_left > 0.0 or hero.dash_left > 0.0 or hero.stun_left > 0.0:
 		return
+	skills.answer()
 	_decide()
 
 
@@ -180,6 +181,8 @@ func _decide() -> void:
 		tower = _pushable_tower()
 	if tower and _covered(tower):
 		hero.order_attack(tower)
+		return
+	if _fell_tree():
 		return
 	if _farms() and _clear_wave():
 		return
@@ -537,6 +540,17 @@ func _last_hit() -> bool:
 	else:
 		return false
 	return true
+
+
+## Liořin strom roste, tak ho pokácí, dokud je u něj klid.
+func _fell_tree() -> bool:
+	if hero.hp < hero.max_hp * 0.55:
+		return false
+	for u in game.units:
+		if u is GuardTree and u.team != hero.team and u.seen[hero.team] and u.pos.distance_to(hero.pos) < 1100.0 and safe_at(u.pos) and foes_at(u.pos, 900.0) < friends_at(u.pos, 900.0) + 1:
+			hero.order_attack(u)
+			return true
+	return false
 
 
 ## Od 6. úrovně pomáhá čistit vlny, aby zápas někam vedl.

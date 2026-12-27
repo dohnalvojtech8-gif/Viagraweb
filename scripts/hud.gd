@@ -151,6 +151,7 @@ func _draw() -> void:
 	_draw_top()
 	_draw_panel()
 	_draw_news()
+	_draw_offer()
 	if not hero.alive:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.0, 0.08, 0.35))
 		_label("Vrátíš se za %d s" % ceili(hero.respawn_left), Vector2(size.x * 0.5, size.y * 0.4 if not shop.visible else 26.0), 44, Color(0.95, 0.9, 1.0), HORIZONTAL_ALIGNMENT_CENTER, title_font)
@@ -215,6 +216,8 @@ func _draw_bars() -> void:
 					_bar(p, 58, 6, u, color, shown)
 				else:
 					_bar(p, 110, 10, u, color, shown, 250.0)
+			Unit.Kind.TREE:
+				_bar(p, 120, 11, u, color, shown, 500.0)
 			_:
 				_bar(p, 150, 13, u, color if not u.invulnerable else color.darkened(0.45), shown, 1000.0)
 				if u.invulnerable:
@@ -239,6 +242,8 @@ func _state_of(h: Hero) -> String:
 		return "Přikován"
 	if h.duel != null:
 		return "V hlubině"
+	if h.debt_left > 0.0:
+		return "Dluží"
 	if h.deathless_left > 0.0:
 		return "Nesmrtelnost"
 	if h.stealth_left > 0.0:
@@ -408,6 +413,11 @@ func _draw_panel() -> void:
 			draw_rect(chip, buff[2], false, 1.5)
 			_label("%s %d" % [buff[0], ceili(buff[1])], chip.get_center() + Vector2(0, 6), 16, Color.WHITE)
 			bx += 138.0
+	if hero.debt > 0.5:
+		var chip := Rect2(bx, b.y - 192, 128, 30)
+		draw_rect(chip, PANEL)
+		draw_rect(chip, Extras.ALL["dluh"]["color"], false, 1.5)
+		_label("Dluh %d" % ceili(hero.debt), chip.get_center() + Vector2(0, 6), 16, Color(1.0, 0.6, 0.65))
 	if hero.recall_left > 0.0:
 		var r := Rect2(b.x - 170, b.y - 268, 340, 18)
 		draw_rect(r.grow(3.0), Color(0.02, 0.01, 0.05, 0.9))
@@ -429,6 +439,43 @@ func _draw_panel() -> void:
 	var at := item_at(mouse)
 	if at >= 0 and at < hero.items.size():
 		_draw_item_tip(hero.items[at])
+
+
+## Orsekova smlouva: dvě tlačítka a ubíhající čas.
+func _offer_rect(choice: int) -> Rect2:
+	return Rect2(size.x * 0.5 + (-250 if choice == 1 else 10), size.y * 0.62, 240, 62)
+
+
+## 1 = zlato, 0 = životy, -1 = vedle.
+func offer_choice_at(p: Vector2) -> int:
+	if hero.offer.is_empty():
+		return -1
+	for choice in 2:
+		if _offer_rect(choice).has_point(p):
+			return choice
+	return -1
+
+
+func _draw_offer() -> void:
+	var o := hero.offer
+	if o.is_empty() or not hero.alive:
+		return
+	var c := Vector2(size.x * 0.5, size.y * 0.62)
+	var box := Rect2(c.x - 270, c.y - 62, 540, 146)
+	draw_rect(box, Color(0.05, 0.03, 0.09, 0.93))
+	draw_rect(box, GOLD, false, 2.0)
+	_label("Orsekova smlouva", c + Vector2(0, -34), 26, Color(1.0, 0.9, 0.7), HORIZONTAL_ALIGNMENT_CENTER, title_font)
+	_label("Vyber si. Kdo nevybere, platí životy.", c + Vector2(0, -12), 16, Color(0.8, 0.78, 0.88))
+	var rich: bool = hero.gold >= o["gold"]
+	for row: Array in [[1, "G", "%d zlata" % roundi(o["gold"]), Color(1.0, 0.8, 0.3) if rich else Color(0.45, 0.42, 0.4)], [0, "H", "%d životů" % roundi(o["price"]), Color(1.0, 0.35, 0.35)]]:
+		var r := _offer_rect(row[0])
+		var over := r.has_point(get_viewport().get_mouse_position())
+		draw_rect(r, Color(row[3], 0.35 if over else 0.18))
+		draw_rect(r, row[3], false, 2.0)
+		_label(row[1], r.position + Vector2(26, 40), 24, Color.WHITE)
+		_label(row[2], r.get_center() + Vector2(14, 9), 24, row[3])
+	var left: float = clampf(o["left"] / 2.5, 0.0, 1.0)
+	draw_rect(Rect2(box.position.x, box.end.y - 7, box.size.x * left, 7), Color(0.85, 0.65, 1.0))
 
 
 ## Hodnoty hrdiny i s předměty.
@@ -557,6 +604,8 @@ const NUMBERS := [
 	["slow", "zpomalení %s %%", 100.0], ["stun", "omráčení %s s", 1.0], ["air", "ve vzduchu %s s", 1.0], ["root", "přikování %s s", 1.0],
 	["fear", "panika %s s", 1.0], ["burn", "oheň %s za sekundu", 1.0], ["regen", "léčení %s za sekundu", 1.0], ["back", "vrátí %s %%", 100.0],
 	["less", "poškození menší o %s %%", 100.0], ["rate", "rychlost útoku +%s %%", 100.0], ["power", "útok +%s", 1.0], ["time", "trvá %s s", 1.0],
+	["duration", "trvá %s s", 1.0], ["most", "z pohlceného nejvýš +%s", 1.0], ["part", "síla %s %%", 100.0], ["bonus", "zesílí o %s %%", 100.0],
+	["hp", "životy stromu %s", 1.0], ["gold", "%s zlata", 1.0], ["price", "nebo %s životů", 1.0],
 ]
 
 
@@ -568,7 +617,7 @@ func _tip_numbers(s: String) -> String:
 	var out: Array[String] = []
 	for n: Array in NUMBERS:
 		var key: String = n[0]
-		if not skill.has(key) or (key == "power" and hero.hero_id == "ramona"):
+		if not skill.has(key) or (key == "power" and hero.hero_id == "ramona") or (key in ["duration", "most", "part"] and not skill[key] is Array):
 			continue
 		var v := hero.value(s, key) * float(n[2])
 		if key in ["damage", "again", "burn"]:

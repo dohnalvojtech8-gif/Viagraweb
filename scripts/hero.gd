@@ -26,7 +26,7 @@ var points := 1
 var ranks := {"Q": 0, "W": 0, "E": 0, "R": 0}
 var cooldowns := {"Q": 0.0, "W": 0.0, "E": 0.0, "R": 0.0}
 var cooldown_max := {"Q": 1.0, "W": 1.0, "E": 1.0, "R": 1.0}
-var extras: Array[String] = ["skok", "zar"]   ## doplňkové schopnosti na D a F
+var extras: Array[String] = ["skok", "sazka"]   ## doplňkové schopnosti na D a F
 var extra_cd: Array[float] = [0.0, 0.0]
 var trail: Array[Vector2] = []                ## kde byl v posledních 3 s, po desetinách
 var _trail_wait := 0.0
@@ -50,6 +50,13 @@ var hurt_time := -100.0        ## kdy naposledy dostal jakoukoli ránu
 var coin_count := 0
 var attack_taken := 0.0         ## kolik ho zranily útoky a kolik schopnosti, kvůli volbě obrany
 var ability_taken := 0.0
+var debt := 0.0                      ## Dluh: kolik ještě zbývá zaplatit
+var debt_left := 0.0                 ## jak dlouho se dluží, pak se splácí
+var debt_to: Unit                    ## kdo zranil naposledy, tomu patří zabití
+var _debt_rate := 0.0
+var bet_on: Hero                     ## Sázka: komu dává víc
+var bet_left := 0.0
+var offer := {}                      ## Orsekova smlouva: from, gold, price, left
 var loan := 0.0                      ## Půjčka: kolik vyléčí štít, který vydržel
 
 # Jen online, u připojeného hráče: hotové hodnoty od hostitele.
@@ -66,6 +73,8 @@ var dest := Vector2.ZERO
 var cast_left := 0.0
 var cast_slot := ""
 var cast_point := Vector2.ZERO
+var cast_to := Vector2.INF             ## druhý bod u schopností, které se kladou tažením
+var queued_to := Vector2.INF
 var queued_slot := ""
 var queued_point := Vector2.ZERO
 
@@ -208,33 +217,99 @@ func _tell(what: String, args: Array) -> void:
 		game.guest.order(what, args)
 
 
-func order_cast(slot: String, p: Vector2) -> bool:
+## Druhý bod mají jen schopnosti kladené tažením: stisk je první místo, puštění druhé.
+func order_cast(slot: String, p: Vector2, to := Vector2.INF) -> bool:
 	if not can_cast(slot) or not kit.has_target(slot, p):
 		return false
 	if game.remote:
-		_tell("cast", [slot, p])
+		_tell("cast", [slot, p, to] if to.is_finite() else [slot, p])
 		return true
 	recall_left = 0.0
 	if cast_left > 0.0 or untargetable or dash_left > 0.0 or stun_left > 0.0:
 		queued_slot = slot
 		queued_point = p
+		queued_to = to
 		return true
-	_begin_cast(slot, p)
+	_begin_cast(slot, p, to)
 	return true
 
 
 ## Doplňková schopnost na D (0) nebo F (1).
-func order_extra(i: int, p: Vector2) -> bool:
+func order_extra(i: int, p: Vector2, to := Vector2.INF) -> bool:
 	if not alive or extra_cd[i] > 0.0 or untargetable or stun_left > 0.0 or fear_left > 0.0:
 		return false
 	if game.remote:
-		_tell("extra", [i, p])
-		return not Extras.ALL[extras[i]].has("range") or extras[i] == "skok" or Extras.target(extras[i], self, p) != null
-	if not Extras.use(extras[i], self, p):
+		_tell("extra", [i, p, to] if to.is_finite() else [i, p])
+		return not Extras.ALL[extras[i]].has("one") or Extras.target(extras[i], self, p) != null
+	if not Extras.use(extras[i], self, p, to):
 		return false
 	recall_left = 0.0
 	extra_cd[i] = Extras.ALL[extras[i]]["cooldown"]
 	return true
+
+
+## Odpověď na Orsekovu smlouvu.
+func order_answer(pay_gold: bool) -> void:
+	if offer.is_empty() or not alive:
+		return
+	_tell("answer", [1 if pay_gold else 0])
+	if not game.remote:
+		_settle(pay_gold)
+
+
+func _settle(pay_gold: bool) -> void:
+	var o := offer
+	offer = {}
+	var from: Hero = o["from"]
+	if pay_gold and gold >= o["gold"]:
+		gold -= o["gold"]
+		game.give_gold(from, o["gold"], self)
+		game.show_fx("contract_paid", [self, from, true])
+	else:
+		game.show_fx("contract_paid", [self, from, false])
+		from.kit.mark_fight(self)
+		game.collect(self, o["price"], from)
+
+
+## Sázka vyšla, spell je hned zpátky.
+func win_bet() -> void:
+	bet_on = null
+	var i := extras.find("sazka")
+	if i >= 0:
+		extra_cd[i] = 0.0
+
+
+## Zabití nebo asistence odpustí polovinu dluhu.
+func forgive() -> void:
+	debt *= 0.5
+	_debt_rate *= 0.5
+
+
+func _tick_deals(delta: float) -> void:
+	if bet_on:
+		bet_left -= delta
+		if bet_left <= 0.0:
+			bet_on = null
+			var i := extras.find("sazka")
+			if i >= 0:
+				extra_cd[i] += Extras.ALL["sazka"]["lost"]
+	if not alive:
+		return
+	if not offer.is_empty():
+		offer["left"] -= delta
+		if offer["left"] <= 0.0:
+			_settle(false)
+	if debt_left > 0.0:
+		debt_left -= delta
+		if debt_left <= 0.0:
+			debt_left = 0.0
+			_debt_rate = debt / Extras.ALL["dluh"]["pay"]
+	elif debt > 0.0:
+		var part := minf(debt, _debt_rate * delta)
+		debt -= part
+		if debt < 0.01:
+			debt = 0.0
+		game.collect(self, part, debt_to if is_instance_valid(debt_to) else null)
 
 
 func order_recall() -> void:
@@ -251,10 +326,11 @@ func can_cast(slot: String) -> bool:
 	return alive and ranks[slot] > 0 and (cooldowns[slot] <= 0.0 or recast(slot))
 
 
-func _begin_cast(slot: String, p: Vector2) -> void:
+func _begin_cast(slot: String, p: Vector2, to := Vector2.INF) -> void:
 	cancel_windup()
 	cast_slot = slot
 	cast_point = p
+	cast_to = to
 	cast_left = skill(slot).get("cast", 0.0)
 	if p.distance_to(pos) > 1.0 and skill(slot)["aim"] != "self":
 		face(p)
@@ -400,6 +476,7 @@ func tick(delta: float) -> void:
 		cooldowns[s] = maxf(0.0, cooldowns[s] - delta * haste)
 	for i in 2:
 		extra_cd[i] = maxf(0.0, extra_cd[i] - delta)
+	_tick_deals(delta)
 	if game.time >= Balance.INCOME_START:
 		gold += Balance.INCOME * delta
 	if not alive:
@@ -444,7 +521,7 @@ func tick(delta: float) -> void:
 		var q := queued_slot
 		queued_slot = ""
 		if can_cast(q) and kit.has_target(q, queued_point):
-			_begin_cast(q, queued_point)
+			_begin_cast(q, queued_point, queued_to)
 			return
 	_follow_orders(delta)
 
@@ -509,6 +586,9 @@ func on_death(_killer: Unit) -> void:
 	queued_slot = ""
 	potion_left = 0.0
 	untargetable = false
+	debt = 0.0
+	debt_left = 0.0
+	offer = {}
 	clear_effects()
 	kit.reset()
 

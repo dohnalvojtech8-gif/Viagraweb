@@ -48,14 +48,29 @@ func e(p: Vector2) -> void:
 
 func r(p: Vector2) -> void:
 	var s := hero.skill("R")
-	var z := zone("R", aim("R", p), {"kind": "eclipse", "time": s["pull_time"]})
-	z.delay = s["pull_time"]
+	var z := zone("R", aim("R", p), {"kind": "hungry_eclipse"})
+	var slow: float = s["slow"]
 	var amount := val("R", "damage")
-	z.on_stay = func(u: Unit, delta: float) -> void:
-		if u.movable() and z.age < z.delay:
-			u.pos = game.resolve_position(u.pos + (z.center - u.pos).limit_length(s["pull_speed"] * delta), u.radius)
-	z.on_start = func() -> void: game.show_fx("eclipse_burst", [z.center, z.radius])
-	z.on_pulse = func(u: Unit) -> void: hit(u, amount, "R")
+	var most := val("R", "most")
+	var eaten := [0.0]
+	z.ticks = 0
+	z.on_stay = func(u: Unit, _d: float) -> void: u.apply_slow(slow, 0.25)
+	z.on_tick = func(_d: float) -> void:
+		for x: Spell in game.spells.duplicate():
+			if x.done or x.frozen or not is_instance_valid(x.caster) or x.caster.team == hero.team or x.place().distance_to(z.center) > z.radius:
+				continue
+			if x is LineShot:
+				eaten[0] += x.power * x.mult
+			elif x is Zone and (x as Zone).follow == null and not x is Drift:
+				eaten[0] += (x as Zone).rest() * x.mult
+			else:
+				continue
+			game.show_fx("devour", [x.place(), z.center, x.look.get("color", color("R"))])
+			game.end_spell(x)
+	z.on_done = func() -> void:
+		game.show_fx("eclipse_burst", [z.center, z.radius])
+		for u in foes(z.center, z.radius):
+			hit(u, amount + minf(most, eaten[0] * s["part"]), "R")
 	game.add_spell(z)
 
 

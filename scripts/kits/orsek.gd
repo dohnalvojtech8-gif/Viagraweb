@@ -49,10 +49,9 @@ func e(p: Vector2) -> void:
 
 
 func r(p: Vector2) -> void:
-	var at := aim("R", p)
-	var s := hero.skill("R")
-	game.show_fx("sunburst", [at, s["radius"], color("R")])
-	for a in allies(at, s["radius"]):
-		a.deathless_left = maxf(a.deathless_left, s["time"])
-		help(a)
-		game.show_fx("aura", [a, s["time"], color("R")])
+	var foe := foe_at("R", p)
+	if foe == null or game.warded(hero, foe, "R"):
+		return
+	var time: float = hero.skill("R")["time"]
+	foe.offer = {"from": hero, "gold": roundf(val("R", "gold")), "price": roundf(val("R", "price")), "left": time}
+	game.show_fx("contract", [foe, time, color("R")])

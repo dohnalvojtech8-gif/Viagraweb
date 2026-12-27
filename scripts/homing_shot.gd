@@ -36,7 +36,7 @@ func tick(delta: float) -> void:
 		done = true
 		if not game.remote:
 			var attacker: Unit = caster if is_instance_valid(caster) else null
-			game.strike(attacker, target, amount)
+			game.strike(attacker, target, amount * mult)
 		elif not game.headless and is_instance_valid(caster) and not caster is Hero:
 			game.fx.spark(target, caster)
 		return

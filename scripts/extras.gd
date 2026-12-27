@@ -1,28 +1,32 @@
 class_name Extras
-## Osm doplňkových schopností na D a F. Názvy a obnovy [S] v balanc-hry.md, síly [N].
+## Deset doplňkových schopností na D a F. Všechna čísla jsou schválená v balanc-hry.md.
 
 const ALL := {
 	"skok": {"name": "Skok prostorem", "cooldown": 300.0, "range": 400.0, "color": Color(0.7, 0.5, 1.0), "icon": "leap",
 		"text": "Okamžitý přesun o 400."},
 	"ozvena": {"name": "Návrat ozvěny", "cooldown": 300.0, "back": 3.0, "color": Color(1.0, 0.8, 0.45), "icon": "clock",
 		"text": "Vrátí tě na místo, kde jsi byl před 3 sekundami."},
-	"stit": {"name": "Černý štít", "cooldown": 240.0, "base": 100.0, "level": 20.0, "time": 2.0, "color": Color(0.45, 0.45, 0.75), "icon": "shield",
-		"text": "Na 2 sekundy dostaneš štít za %d."},
-	"tiha": {"name": "Tíha", "cooldown": 210.0, "range": 650.0, "slow": 0.4, "time": 2.5, "color": Color(0.35, 0.6, 1.0), "icon": "depth", "foe": true,
-		"text": "Zpomalí jednoho soupeře o 40 % na 2,5 sekundy."},
-	"zar": {"name": "Žár jádra", "cooldown": 180.0, "range": 600.0, "base": 60.0, "level": 18.0, "time": 5.0, "color": Color(1.0, 0.45, 0.15), "icon": "volcano", "foe": true,
-		"text": "Zapálí jednoho soupeře, za 5 sekund mu ubere %d životů."},
 	"obnova": {"name": "Obnova", "cooldown": 240.0, "radius": 800.0, "base": 70.0, "level": 14.0, "color": Color(0.4, 1.0, 0.55), "icon": "heal",
 		"text": "Vyléčí tebe a spojence do 800 o %d životů."},
 	"proud": {"name": "Proud", "cooldown": 120.0, "speed": 0.25, "time": 4.0, "color": Color(0.3, 0.95, 0.95), "icon": "charge",
 		"text": "Na 4 sekundy jsi o 25 % rychlejší."},
 	"lov": {"name": "Lov", "cooldown": 60.0, "range": 500.0, "base": 400.0, "level": 40.0, "color": Color(1.0, 0.8, 0.3), "icon": "claws",
-		"text": "Zraní miniona nebo příšeru za %d."},
+		"text": "Zraní miniona nebo příšeru za %d.", "one": true},
+	"cas": {"name": "Zastavený čas střel", "cooldown": 240.0, "range": 700.0, "radius": 350.0, "time": 2.0, "color": Color(0.6, 0.85, 1.0), "icon": "frozen",
+		"text": "Střely v kruhu na 2 s zamrznou, pak letí, kam chceš, a zraňují tvoje soupeře. Stiskni na místě a pusť ve směru.", "two": true},
+	"naklon": {"name": "Náklon", "cooldown": 210.0, "range": 600.0, "radius": 400.0, "time": 3.0, "speed": 180.0, "color": Color(0.35, 0.6, 1.0), "icon": "tilt",
+		"text": "Zem se na 3 s nakloní a všechny uvnitř unáší, i tvoje lidi. Stiskni na místě a pusť ve směru.", "two": true},
+	"stopa": {"name": "Falešná stopa", "cooldown": 180.0, "time": 8.0, "color": Color(0.7, 0.6, 1.0), "icon": "decoy",
+		"text": "Na 8 s zmizíš soupeřům z minimapy a jinde na ní běží tvoje falešná ikona. Místo vyber i na minimapě, směr puštěním.", "two": true},
+	"sazka": {"name": "Sázka", "cooldown": 150.0, "lost": 150.0, "range": 650.0, "bonus": 0.08, "time": 10.0, "color": Color(1.0, 0.75, 0.25), "icon": "bet", "foe": true, "one": true,
+		"text": "Označeného soupeře zraňuješ o 8 % víc. Když do 10 s padne, máš Sázku hned zpátky, jinak až za 300 s."},
+	"dluh": {"name": "Dluh", "cooldown": 300.0, "time": 3.0, "pay": 5.0, "color": Color(0.9, 0.35, 0.45), "icon": "debt",
+		"text": "3 s ti neubývají životy. Co utržíš, pak 5 s splácíš a můžeš na to umřít. Zabití nebo asistence odpustí půlku."},
 }
 
 const FOR_ROLE := {
-	"Toplaner": ["skok", "stit"], "Jungler": ["skok", "lov"], "Midlaner": ["skok", "zar"],
-	"AD carry": ["skok", "obnova"], "Support": ["skok", "tiha"],
+	"Toplaner": ["skok", "dluh"], "Jungler": ["skok", "lov"], "Midlaner": ["skok", "sazka"],
+	"AD carry": ["skok", "obnova"], "Support": ["skok", "naklon"],
 }
 
 
@@ -53,24 +57,23 @@ static func target(id: String, h: Hero, p: Vector2) -> Unit:
 
 
 ## Vrátí false, když není na koho ji použít.
-static func use(id: String, h: Hero, p: Vector2) -> bool:
+## Druhý bod mají schopnosti kladené tažením, určuje směr.
+static func use(id: String, h: Hero, p: Vector2, to := Vector2.INF) -> bool:
 	var g := h.game
 	var d: Dictionary = ALL[id]
 	var color: Color = d["color"]
 	match id:
 		"skok", "ozvena":
-			var to: Vector2 = h.pos + (p - h.pos).limit_length(d.get("range", 0.0))
+			var goal: Vector2 = h.pos + (p - h.pos).limit_length(d.get("range", 0.0))
 			if id == "ozvena":
-				to = h.trail[0] if not h.trail.is_empty() else h.pos
+				goal = h.trail[0] if not h.trail.is_empty() else h.pos
 			h.cancel_windup()
 			h.dash_left = 0.0
 			g.show_fx("shadow_burst", [h.pos])
-			h.pos = g.resolve_position(to, h.radius)
+			h.pos = g.resolve_position(goal, h.radius)
 			h.prev_pos = h.pos
 			h.has_dest = false
 			g.show_fx("shadow_burst", [h.pos])
-		"stit":
-			h.add_shield(power(id, h), d["time"], "D")
 		"proud":
 			h.add_boost("D", "speed", d["speed"], d["time"])
 			g.show_fx("aura", [h, d["time"], color])
@@ -78,16 +81,37 @@ static func use(id: String, h: Hero, p: Vector2) -> bool:
 			g.show_fx("ring", [h.pos, d["radius"], color])
 			for a in h.kit.allies(h.pos, d["radius"]):
 				h.kit.heal(a, power(id, h))
+		"cas":
+			var at := h.pos + (p - h.pos).limit_length(d["range"])
+			g.add_spell(TimeStop.new(h, at, direction(h, p, to), d["radius"], d["time"], {"kind": "time_stop", "color": color}))
+		"naklon":
+			var at := h.pos + (p - h.pos).limit_length(d["range"])
+			var tilt := Drift.new(h, at, d["radius"], {"kind": "tilt", "color": color})
+			tilt.duration = d["time"]
+			tilt.direction = direction(h, p, to)
+			tilt.pace = d["speed"]
+			g.add_spell(tilt)
+		"stopa":
+			g.add_spell(Decoy.new(h, Nav.clamp_walk(p), direction(h, p, to), h.speed(), d["time"], {"kind": "decoy", "color": color}))
+		"dluh":
+			h.debt_left = d["time"]
+			g.show_fx("debt", [h, d["time"], color])
 		_:
 			var u := target(id, h, p)
 			if u == null:
 				return false
 			g.show_fx("impact", [u, color])
-			if id == "tiha":
-				u.apply_slow(d["slow"], d["time"])
-				g.show_fx("ring", [u.pos, 130.0, color])
-			elif id == "zar":
-				u.add_burn(h, power(id, h) / d["time"], d["time"], "D")
+			if id == "sazka":
+				h.bet_on = u as Hero
+				h.bet_left = d["time"]
+				g.show_fx("bet", [u, d["time"], color])
 			else:
 				g.deal(h, u, power(id, h), "D")
 	return true
+
+
+## Kam schopnost míří: puštění klávesy, a když se myš nehnula, směrem od hrdiny.
+static func direction(h: Hero, p: Vector2, to: Vector2) -> Vector2:
+	if to.is_finite() and to.distance_to(p) > 80.0:
+		return (to - p).normalized()
+	return (p - h.pos).normalized() if p.distance_to(h.pos) > 1.0 else h.facing

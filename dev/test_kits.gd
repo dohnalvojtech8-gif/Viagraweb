@@ -132,7 +132,15 @@ func _dark_horn() -> void:
 	_reset(500)
 	_cast("W", foe.pos, 3.0, 60)
 	_reset(500)
-	_cast("R", foe.pos + _m(150), 1.8, 200)
+	var bolt := LineShot.new(foe, foe.pos, -Arena.forward(0), {"speed": 600.0, "width": 40.0, "range": 900.0}, {"kind": "x"}, func(u: Unit) -> void: g.deal(foe, u, 200.0, "Q"))
+	bolt.power = 200.0
+	_cast("R", foe.pos, 0.35)
+	g.add_spell(bolt)
+	_run(0.5)
+	_expect("Dark Horn R spolkne střelu", not g.spells.has(bolt) and h.hp == h.max_hp)
+	_expect("Dark Horn R zpomalí", is_equal_approx(foe.slow_amount, 0.3) and foe.slow_left > 0.0)
+	_run(2.8)
+	_expect("Dark Horn R: 180 + 60 % z 200", _close(_lost(foe), 300 * (1.0 + h.phase_bonus())), _lost(foe))
 	_reset()
 	_cast("E", _m(0, 400), 0.7)
 	_expect("Dark Horn E přenese", h.pos.distance_to(_m(0, 400)) < 10.0, h.pos)
@@ -194,11 +202,17 @@ func _bastin() -> void:
 	_expect("Bastin W vrací 20 %, pasivka brání", _close(before - h.hp, 100 * 0.875 * 0.8, 0.05), before - h.hp)
 	_reset()
 	_cast("R", h.pos, 0.1)
-	g.deal(foe, h, 99999.0)
-	_expect("Bastin R nezemře", h.alive and h.hp >= 1.0 and h.hp < 5.0, h.hp)
-	_run(3.2)
-	g.deal(foe, h, 99999.0)
-	_expect("Bastin po R už zemřít může", not h.alive)
+	h.max_hp = 5000.0
+	h.hp = 5000.0
+	for i in 4:
+		g.deal(foe, h, 50.0, "W")
+	g.deal(foe, h, 100.0, "Q")
+	_expect("Bastin R zmenší poškození o 20 %", _close(5000.0 - h.hp, 240, 0.03), 5000.0 - h.hp)
+	_run(3.8)
+	_expect("Bastin R ještě čeká", _lost(foe) == 0.0)
+	_run(0.9)
+	_expect("Bastin R vrátí 60 % a rázovou vlnu", _close(_lost(foe), (100 + 300 * 0.6) * (1.0 + h.phase_bonus()), 0.03), _lost(foe))
+	h.refresh_stats()
 
 
 func _gromar() -> void:
@@ -260,13 +274,18 @@ func _kiril() -> void:
 	foe.hp = 1.0
 	g.deal(h, foe, 5.0)
 	_expect("Kiril E se po zabití obnoví", h.cooldowns["E"] == 0.0)
-	_reset(200)
-	_cast("R", foe.pos, 0.3)
-	h.order_stop()
-	var first := _lost(foe)
-	g.deal(h, foe, 1000.0, "Q")
-	_run(5.2)
-	_expect("Kiril R vybuchne za 30 %", _close(_lost(foe) - first, 1300, 0.08), [first, _lost(foe)])
+	_reset(300)
+	_put(foe2, _m(600))
+	_cast("R", _m(100), 0.4)
+	_expect("Kiril R: první vlna 120", _close(_lost(foe), 120 * (1.0 + h.phase_bonus())), _lost(foe))
+	_expect("Kiril R zpomalí", foe.slow_left > 0.0 and is_equal_approx(foe.slow_amount, 0.15))
+	_run(0.8)
+	g.look()
+	_expect("Kiril ve vodě není vidět a je rychlejší", not g.sees(1, h) and is_equal_approx(h.speed(), 345 * 1.2), h.speed())
+	h.order_attack(foe)
+	_run(1.2)
+	g.look()
+	_expect("Kiril se po útoku ukáže", g.sees(1, h))
 
 
 func _taron() -> void:
@@ -284,8 +303,15 @@ func _taron() -> void:
 	h.order_cast("E", Vector2.ZERO)
 	_run(0.4)
 	_expect("Taron se vrátí", h.pos.length() < 10.0, h.pos)
-	_reset(300)
-	_cast("R", h.pos, 2.3, 45 * 7)
+	_reset(200)
+	_run(4.2)
+	h.order_cast("Q", foe.pos)
+	_run(0.4)
+	_put(h, _m(0, 900))
+	_run(1.0)
+	var before := _lost(foe)
+	_cast("R", h.pos, 4.6)
+	_expect("Taron R zopakuje Sek za 50 %", _close(before, 70 * (1.0 + h.phase_bonus())) and _close(_lost(foe) - before, 35 * (1.0 + h.phase_bonus())), [before, _lost(foe)])
 	_reset(200)
 	h.kit._attacks = 0
 	for i in 3:
@@ -304,9 +330,22 @@ func _murgan() -> void:
 	_reset(400)
 	_cast("E", foe.pos, 0.45, 60)
 	_expect("Murgan E vyhodí", foe.air_left > 0.0)
-	_reset(300)
-	_cast("R", h.pos, 0.8, 120)
-	_expect("Murgan R vyděsí", foe.pos.length() > 340.0, foe.pos.length())
+	_reset(400)
+	_cast("R", foe.pos, 1.2, 150)
+	_expect("Murgan R omráčí", foe.stun_left > 0.0)
+	_run(1.0)
+	_expect("Jáma nikoho nedrží uvnitř", g.pits.size() == 1 and foe.pos.distance_to(_m(400)) >= 320.0, foe.pos.distance_to(_m(400)))
+	h.order_move(_m(900))
+	var closest := INF
+	for i in 300:
+		g.tick(1.0 / 60.0)
+		closest = minf(closest, h.pos.distance_to(_m(400)))
+	_expect("Jáma jde jen obejít", closest >= 280.0 and h.pos.distance_to(_m(900)) < 60.0, [closest, h.pos])
+	h.cooldowns["R"] = 0.0
+	_expect("U věže jáma nevznikne", not g.pit_allowed(g.tower(1, "mid", 0).pos + Vector2(200, 200), 280.0))
+	_expect("V základně jáma nevznikne", not g.pit_allowed(Arena.spawn_point(0), 280.0))
+	_run(60.0)
+	_expect("Jáma po minutě zmizí", g.pits.is_empty() and g.nav.is_clear(_m(100), _m(700)))
 	_reset(300)
 	foe.hp = foe.max_hp * 0.3
 	_run(0.3)
@@ -323,9 +362,22 @@ func _vandal() -> void:
 	_reset(300)
 	_cast("E", foe.pos, 0.6, 40)
 	_expect("Vandala E odhodí dozadu", h.pos.distance_to(_m(-450)) < 10.0, h.pos)
-	_reset(2500)
-	g.reveals.append({"team": 0, "pos": foe.pos, "radius": 500.0, "until": INF})
-	_cast("R", foe.pos, 2.0, 250)
+	_reset(700)
+	var ok := h.order_cast("R", _m(200), _m(700))
+	_run(0.35)
+	_expect("Vandal R: díra zraní", ok and _close(_lost(foe), 120 * (1.0 + h.phase_bonus())), _lost(foe))
+	_put(foe, _m(1300))
+	foe.hp = foe.max_hp
+	h.order_cast("Q", _m(500))
+	_run(1.0)
+	_expect("Vandalovo Q proletí dírou a zesílí", _close(_lost(foe), 60 * 1.25 * (1.0 + h.phase_bonus())), _lost(foe))
+	h.cooldowns["W"] = 0.0
+	foe.hp = foe.max_hp
+	_put(foe, _m(700))
+	h.order_cast("W", _m(200))
+	_run(1.5)
+	_expect("Vandalovo W se otevře u druhé díry", _close(_lost(foe), 50 * 1.25 * (1.0 + h.phase_bonus())), _lost(foe))
+	_run(6.0)
 	_reset()
 	h.kit.state = 0
 	for i in 4:
@@ -378,7 +430,20 @@ func _liora() -> void:
 	_run(0.3)
 	_expect("Přikovaný se nehne", foe.pos.distance_to(_m(500)) < 5.0)
 	_reset(500)
-	_cast("R", foe.pos, 3.8, 240)
+	_cast("R", _m(300), 0.6)
+	var tree := g.units.back() as GuardTree
+	_expect("Liora zasadí strom", tree != null and tree.max_hp == 900.0 and h.cooldowns["R"] > 149.0 and not h.can_cast("R"))
+	_run(0.5)
+	_expect("Strom střílí za 40", _close(_lost(foe), 40), _lost(foe))
+	tree.age = 600.0
+	_run(0.1)
+	_expect("Strom časem dosáhne na 1100", is_equal_approx(tree.attack_range, 1100.0), tree.attack_range)
+	var gold := foe.gold
+	g.deal(foe, tree, 5000.0)
+	_expect("Za pokácení je 100 zlata", _close(foe.gold - gold, 100) and not g.units.has(tree) and h.cooldowns["R"] == 150.0, [foe.gold - gold, h.cooldowns["R"]])
+	h.cooldowns["R"] = 0.0
+	_put(h, Arena.core_point(1) - _m(1500))
+	_expect("U soupeřovy základny strom nevyroste", not h.order_cast("R", h.pos))
 
 
 func _ramona() -> void:
@@ -435,9 +500,20 @@ func _orsek() -> void:
 	_cast("E", pal.pos, 0.4)
 	_expect("Orsek si vymění místo", h.pos.distance_to(here) < 30.0 and pal.pos.length() < 30.0, h.pos)
 	_reset()
-	_cast("R", pal.pos, 0.2)
-	g.deal(foe, pal, 9999999.0)
-	_expect("Orsek R zachrání spojence", pal.alive and pal.hp >= 1.0)
+	foe.gold = 500.0
+	h.gold = 0.0
+	_cast("R", foe.pos, 0.3)
+	_expect("Orsek nabídne smlouvu", not foe.offer.is_empty())
+	foe.order_answer(true)
+	_expect("Soupeř zaplatí 150 zlata", _close(foe.gold, 350, 0.01) and h.gold >= 150.0 and _lost(foe) == 0.0, [foe.gold, h.gold])
+	_reset()
+	_cast("R", foe.pos, 2.8)
+	_expect("Kdo nevybere, ztratí 220 životů", _close(_lost(foe), 220, 0.001) and foe.offer.is_empty(), _lost(foe))
+	_reset()
+	foe.gold = 0.0
+	_cast("R", foe.pos, 0.3)
+	foe.order_answer(true)
+	_expect("Bez zlata platí životy", _close(_lost(foe), 220, 0.001), _lost(foe))
 
 
 func _rosnar() -> void:
@@ -670,13 +746,57 @@ func _extras() -> void:
 	go.call("ozvena", Vector2.ZERO)
 	_expect("Návrat ozvěny o 3 s zpět", absf(h.pos.distance_to(now) - 3.0 * 345.0) < 60.0, h.pos.distance_to(now))
 	_reset()
-	go.call("stit", h.pos)
-	_expect("Černý štít", _close(h.shield(), 120), h.shield())
-	_expect("Tíha zpomalí", go.call("tiha", foe.pos) and is_equal_approx(foe.slow_amount, 0.4))
-	_reset()
-	_expect("Žár jádra", go.call("zar", foe.pos))
+	_expect("Dluh se spustí", go.call("dluh", h.pos))
+	h.max_hp = 1000.0
+	h.hp = 1000.0
+	g.deal(foe, h, 400.0)
+	_expect("Dluh zatím životy nebere", h.hp == 1000.0 and h.debt == 400.0)
+	_run(3.1)
+	h.forgive()
 	_run(5.2)
-	_expect("Žár ubere 78", _close(_lost(foe), 78), _lost(foe))
+	_expect("Dluh se splatí, asistence odpustí půlku", h.hp > 780.0 and h.hp < 860.0 and h.debt == 0.0, [h.hp, h.debt])
+	go.call("dluh", h.pos)
+	h.hp = 100.0
+	g.deal(foe, h, 900.0)
+	_run(4.0)
+	_expect("Na dluh se dá umřít a zabití patří soupeři", not h.alive and foe.kills == 1, [h.alive, foe.kills])
+	h.refresh_stats()
+	_reset()
+	_expect("Sázka označí", go.call("sazka", foe.pos) and h.bet_on == foe and h.extra_cd[0] == 150.0)
+	g.deal(h, foe, 100.0, "Q")
+	var plain := 100.0 * (1.0 + h.phase_bonus())
+	_expect("Sázka přidá 8 %", _close(_lost(foe), 100.0 * (1.08 + h.phase_bonus()), 0.005), [_lost(foe), plain])
+	_run(10.1)
+	_expect("Prohraná Sázka má 300 s", h.bet_on == null and h.extra_cd[0] > 289.0 and h.extra_cd[0] <= 291.0, h.extra_cd[0])
+	go.call("sazka", foe.pos)
+	g.deal(pal, foe, 9999999.0)
+	_expect("Sázka je po pádu soupeře hned zpátky", h.extra_cd[0] == 0.0)
+	_reset(700)
+	var bolt := LineShot.new(foe, _m(400), -Arena.forward(0), {"speed": 600.0, "width": 40.0, "range": 900.0}, {"kind": "x"}, func(u: Unit) -> void: g.deal(foe, u, 200.0, "Q"))
+	g.add_spell(bolt)
+	h.extras[0] = "cas"
+	h.extra_cd[0] = 0.0
+	_expect("Zastavený čas se sešle", h.order_extra(0, _m(300), _m(600)))
+	_run(1.5)
+	_expect("Střela stojí", bolt.frozen and h.hp == h.max_hp and bolt.pos.distance_to(_m(400)) < 30.0, bolt.pos)
+	_run(1.5)
+	_expect("Střela letí zpátky a zraní soupeře", _close(_lost(foe), 200.0 * (1.0 + h.phase_bonus()), 0.03) and h.hp == h.max_hp, _lost(foe))
+	_reset(300)
+	h.extras[0] = "naklon"
+	h.extra_cd[0] = 0.0
+	h.order_extra(0, _m(300), _m(300, 500))
+	_run(1.0)
+	_expect("Náklon unáší do strany", foe.pos.distance_to(_m(300, 180)) < 15.0, foe.pos)
+	_reset()
+	h.extras[0] = "stopa"
+	h.extra_cd[0] = 0.0
+	h.order_extra(0, Arena.lane_point("top", 0, 3000.0), Arena.lane_point("top", 0, 5000.0))
+	var trace: Spell = g.spells.back()
+	var from := trace.place()
+	_run(3.0)
+	_expect("Falešná stopa běží", trace is Decoy and from.distance_to(trace.place()) > 700.0, from.distance_to(trace.place()))
+	_run(5.1)
+	_expect("Falešná stopa po 8 s zmizí", not g.spells.has(trace))
 	_reset()
 	pal.hp -= 1000.0
 	go.call("obnova", h.pos)

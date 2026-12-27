@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dyj6hi6bsxxen"
-path="res://.godot/imported/spell-tiha.png-1b7990acfa6ed33dbd8a86d03d86749b.ctex"
+uid="uid://b6vrfs0g75gio"
+path="res://.godot/imported/spell-cas.png-236e647fe3066be535f8dcd86035b08c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/schopnosti/spell-tiha.png"
-dest_files=["res://.godot/imported/spell-tiha.png-1b7990acfa6ed33dbd8a86d03d86749b.ctex"]
+source_file="res://assets/schopnosti/spell-cas.png"
+dest_files=["res://.godot/imported/spell-cas.png-236e647fe3066be535f8dcd86035b08c.ctex"]
 
 [params]
 

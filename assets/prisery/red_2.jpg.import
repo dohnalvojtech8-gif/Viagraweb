@@ -2,16 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bmwidl4vi4udy"
-path="res://.godot/imported/spell-stit.png-6a790bba66d888fd8f51f270faa3d9de.ctex"
+uid="uid://daqxld4e858lw"
+path="res://.godot/imported/red_2.jpg-9518f7314b8c5e85ee232bce51b78b83.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "541ebcea0a6c9a23804552bfa3e8a3f5"
 }
 
 [deps]
 
-source_file="res://assets/schopnosti/spell-stit.png"
-dest_files=["res://.godot/imported/spell-stit.png-6a790bba66d888fd8f51f270faa3d9de.ctex"]
+source_file="res://assets/prisery/red_2.jpg"
+dest_files=["res://.godot/imported/red_2.jpg-9518f7314b8c5e85ee232bce51b78b83.ctex"]
 
 [params]
 
@@ -24,7 +27,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5

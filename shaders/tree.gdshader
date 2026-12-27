@@ -3,6 +3,7 @@ render_mode cull_disabled;
 // Listí, tráva a kmeny. Ztmavnou tam, kam tým hráče nevidí. UV.x = 1 list / 0 kmen, UV.y = jak moc se hýbe ve větru.
 uniform sampler2D fog : filter_linear, repeat_disable;
 uniform float glow = 0.0;
+uniform vec3 own = vec3(0.0);  // barva listí u samostatného stromu, hromadně kreslené ji mají v INSTANCE_CUSTOM
 varying vec2 fog_uv;
 varying vec3 tint;
 varying float leaf;
@@ -11,7 +12,7 @@ void vertex() {
 	vec3 root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	fog_uv = root.xz / 200.0 + 0.5;
 	leaf = UV.x;
-	tint = INSTANCE_CUSTOM.rgb;
+	tint = INSTANCE_CUSTOM.rgb + own;
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float t = TIME * 1.4 + root.x * 0.35 + root.z * 0.27;
 	float sway = (sin(t) + 0.45 * sin(t * 2.7 + w.y * 2.0)) * 0.5 + 0.35 * sin(TIME * 3.7 + w.x * 4.0 + w.z * 3.0);

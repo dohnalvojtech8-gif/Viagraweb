@@ -9,10 +9,25 @@ var caster: Unit
 var done := false
 var node: Node3D
 var look := {}
+var frozen := false             ## zastavená v čase, nehýbe se a nic nedělá
+var released := false           ## už jednou zamrzla
+var power := 0.0                ## kolik schopnost ubere, 0 u ostatních střel a ploch
+var mult := 1.0                 ## násobek poškození (Díra ve světě)
+var credit: Hero                ## komu poškození patří, když střelu někdo obrátil
 
 
 ## Složí střelu nebo plochu z toho, co o ní poslal hostitel. Nezraňuje, jen je vidět.
 static func rebuild(c: Unit, l: Dictionary, m: Dictionary) -> Spell:
+	if m.has("stop"):
+		return TimeStop.new(c, m["at"], m["dir"], l["radius"], m["life"], l)
+	if m.has("decoy"):
+		return Decoy.new(c, m["at"], m["dir"], m["pace"], m["life"], l)
+	if m.has("rift"):
+		return Rift.new(c, m["at"], m["to"], m["life"], l)
+	if m.has("pit"):
+		return Pit.new(c, m["at"], l["radius"], m["life"], l)
+	if m.has("path"):
+		return Replay.new(c, m["path"], l)
 	if m.has("speed"):
 		return LineShot.new(c, m["at"], m["dir"], {"speed": m["speed"], "width": 0.0, "range": m["reach"]}, l, Callable())
 	if m.has("bond"):
@@ -44,6 +59,13 @@ func tick(_delta: float) -> void:
 
 func render() -> void:
 	pass
+
+
+## Předá zásah i s tím, komu patří a jak je silný.
+func deliver(call_: Callable, u: Unit) -> void:
+	game.by_spell = self
+	call_.call(u)
+	game.by_spell = null
 
 
 ## Kde právě je, kvůli viditelnosti v mlze.

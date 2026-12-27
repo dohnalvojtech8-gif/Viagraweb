@@ -2,6 +2,7 @@ extends Kit
 ## Liora: když stojí, roste jí dosah.
 
 var _still := 0.0
+var _tree: GuardTree
 var _traps: Array[Trap] = []
 
 
@@ -15,6 +16,8 @@ func range_bonus() -> float:
 
 func tick(delta: float) -> void:
 	super(delta)
+	if _tree_stands():
+		hero.start_cooldown("R")          # obnova běží až od pokácení
 	var p: Dictionary = hero.data["P"]
 	if hero.pos.distance_squared_to(hero.prev_pos) > 0.5:
 		_still = maxf(0.0, _still - 400.0 * delta)
@@ -32,6 +35,7 @@ func q(p: Vector2) -> void:
 			if not struck.has(u):
 				struck[u] = true
 				hit(u, val("Q", "damage"), "Q"))
+		shot.power = val("Q", "damage") / 3.0
 		game.add_spell(shot)
 
 
@@ -60,8 +64,21 @@ func e(p: Vector2) -> void:
 	game.add_spell(t)
 
 
+func has_target(slot: String, p: Vector2) -> bool:
+	if slot != "R":
+		return super(slot, p)
+	return not _tree_stands() and aim("R", p).distance_to(Arena.core_point(1 - hero.team)) > Balance.TREE_FROM_CORE
+
+
+func _tree_stands() -> bool:
+	return is_instance_valid(_tree) and _tree.alive
+
+
 func r(p: Vector2) -> void:
-	var z := zone("R", aim("R", p), {"kind": "rain"})
-	var amount := val("R", "damage") / z.ticks
-	z.on_pulse = func(u: Unit) -> void: hit(u, amount, "R")
-	game.add_spell(z)
+	_tree = game.plant(hero, game.resolve_position(aim("R", p), hero.skill("R")["radius"]))
+	game.show_fx("bloom", [_tree.pos, color("R")])
+
+
+func on_felled() -> void:
+	_tree = null
+	hero.start_cooldown("R")

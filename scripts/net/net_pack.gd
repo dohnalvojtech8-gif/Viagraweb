@@ -122,7 +122,7 @@ static func units(g: Game, team: int) -> Array[PackedByteArray]:
 	var b: StreamPeerBuffer
 	var n := 0
 	for u in g.units:
-		if not (u is Minion or u is Monster) or not u.seen[team]:
+		if not (u is Minion or u is Monster or u is GuardTree) or not u.seen[team]:
 			continue
 		if n % CHUNK == 0:
 			b = start(Kind.UNITS, g.time)
@@ -131,6 +131,8 @@ static func units(g: Game, team: int) -> Array[PackedByteArray]:
 		if u is Minion:
 			var m := u as Minion
 			b.put_u8(MINIONS.find(m.type) + 3 * Arena.LANES.find(m.lane) + 9 * m.team)
+		elif u is GuardTree:
+			b.put_u8(200 + g.heroes.find((u as GuardTree).planter))
 		else:
 			b.put_u8(100 + (u as Monster).camp["id"])
 			flags = 8 if (u as Monster).awake else 0
@@ -181,6 +183,12 @@ static func _create(g: Game, id: int, what: int, at: Vector2) -> Unit:
 		m.lane = Arena.LANES[(what % 9) / 3]
 		m.configure(MINIONS[what % 3], 0, 0.0)
 		out = m
+	elif what >= 200:
+		var t := GuardTree.new()
+		var h := g.heroes[what - 200]
+		t.setup(g, h.team, at)
+		t.configure(h, 1.0, 0.0)
+		out = t
 	else:
 		var camp: Dictionary = g.jungle.camps[what - 100]
 		var m := Monster.new()
@@ -317,7 +325,8 @@ static func mine(g: Game, h: Hero) -> PackedByteArray:
 	b.put_u8(h.potions)
 	for v: float in [h.potion_left, h.blue_left, h.red_left, h.recall_left, h.damage + h.kit.damage_bonus(), h.armor(), h.resist(), h.reach()]:
 		b.put_float(v)
-	b.put_data(var_to_bytes([_short(h.items), h.kit.passive_text()]))
+	b.put_data(var_to_bytes([_short(h.items), h.kit.passive_text(), h.debt,
+		[h.offer["from"].id, h.offer["gold"], h.offer["price"], h.offer["left"]] if not h.offer.is_empty() else []]))
 	return b.data_array
 
 
@@ -344,6 +353,9 @@ static func read_mine(b: StreamPeerBuffer, h: Hero) -> void:
 	var rest: Array = bytes_to_var(b.get_data(b.get_available_bytes())[1])
 	h.items = _long(rest[0])
 	h.net_passive = rest[1]
+	h.debt = rest[2]
+	var o: Array = rest[3]
+	h.offer = {} if o.is_empty() else {"from": h.game.by_id.get(o[0]), "gold": o[1], "price": o[2], "left": o[3]}
 
 
 # --- Události ---

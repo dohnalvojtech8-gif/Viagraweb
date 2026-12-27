@@ -40,10 +40,11 @@ const HEROES := {
 		"E": {"name": "Pohlcení", "text": "Stíny tě na chvíli skryjí a přenesou o kus dál. Přitom tě nejde zasáhnout.",
 			"aim": "dash", "use": "away", "icon": "dash", "color": Color(0.55, 0.35, 0.9),
 			"cooldown": [20.0, 14.0], "range": 500.0, "hidden": 0.45, "cast": 0.0},                              # [S]
-		"R": {"name": "Zatmění", "text": "Temná koule stáhne soupeře ke svému středu a vybuchne.",
+		"R": {"name": "Hladové zatmění", "text": "Temná koule 3 s pohlcuje soupeřovy střely a kouzelná pole a soupeře zpomaluje. Pak vybuchne tím silněji, čím víc snědla.",
 			"aim": "circle", "use": "ult", "icon": "eclipse", "color": Color(0.85, 0.5, 1.0),
-			"damage": [200.0, 450.0], "cooldown": [120.0, 80.0],                                                 # [S]
-			"range": 700.0, "radius": 340.0, "pull_time": 1.1, "pull_speed": 260.0, "cast": 0.3},                # [S]
+			"damage": [180.0, 400.0], "most": [250.0, 450.0], "part": 0.6, "slow": 0.3, "duration": 3.0, "cooldown": [120.0, 80.0],
+			"range": 900.0, "radius": 400.0,                                                                       # [S]
+			"cast": 0.3},                                                                                          # [N]
 	},
 	"naela": {
 		"name": "Naela", "role": "Midlaner", "title": "Vládkyně padající vody", "phase": "early",
@@ -108,9 +109,10 @@ const HEROES := {
 			"aim": "dash", "use": "engage", "icon": "charge", "color": Color(1.0, 0.65, 0.3),
 			"damage": [60.0, 200.0], "cooldown": [14.0, 10.0],                                                    # [S]
 			"range": 480.0, "speed": 1400.0, "push": 260.0, "cast": 0.0},                                         # [N]
-		"R": {"name": "Poslední vzdor", "text": "Na pár vteřin nemůžeš zemřít.",
-			"aim": "self", "use": "last", "icon": "undying", "color": Color(1.0, 0.8, 0.4),
-			"time": [3.0, 5.0], "cooldown": [120.0, 80.0], "cast": 0.0},                                          # [S]
+		"R": {"name": "Jizvy", "text": "4 s utrží o 20 % méně a pamatuje si až 6 schopností, které ho zasáhly. Pak je hodí zpátky po těch, kdo je seslali, a rozrazí okolí.",
+			"aim": "self", "use": "last", "icon": "scars", "color": Color(1.0, 0.62, 0.3),
+			"damage": [100.0, 250.0], "part": [0.6, 0.9], "less": 0.2, "time": 4.0, "most": 6, "radius": 350.0, "cooldown": [110.0, 80.0],  # [S]
+			"speed": 1500.0, "width": 70.0, "range": 1600.0, "cast": 0.0},                                         # [N]
 	},
 	"gromar": {
 		"name": "Gromar", "role": "Toplaner", "title": "Klíčník Dur Kharonu", "phase": "mid",
@@ -176,10 +178,10 @@ const HEROES := {
 			"aim": "foe", "use": "engage", "icon": "leap", "color": Color(0.3, 0.75, 0.95),
 			"damage": [60.0, 200.0], "cooldown": [14.0, 10.0],                                                     # [S]
 			"range": 500.0, "speed": 1600.0, "reset": 2.0, "cast": 0.0},                                           # [N]
-		"R": {"name": "Tikající čepel", "text": "Označí a zraní soupeře. Po 5 s čepel vybuchne tím silněji, čím víc jsi ho mezitím zranil. Když ho výbuch zabije, můžeš do 10 s označit dalšího.",
-			"aim": "foe", "use": "ult", "icon": "clock", "color": Color(0.7, 0.35, 1.0),
-			"part": 0.3, "time": 5.0, "again": 10.0, "cooldown": [100.0, 100.0],                                   # [S]
-			"damage": [80.0, 200.0], "range": 350.0, "cast": 0.15},                                                # [N]
+		"R": {"name": "Potopa", "text": "Zaplaví velký kruh. Soupeři ve vodě jsou vidět a pomalejší, Kiril je v ní neviditelný a rychlejší. Po útoku se na okamžik ukáže.",
+			"aim": "circle", "use": "ult", "icon": "flood", "color": Color(0.25, 0.75, 1.0),
+			"damage": [120.0, 260.0], "duration": [5.0, 7.0], "slow": 0.15, "speed_up": 0.2, "shown": 0.8, "radius": 700.0, "cooldown": [120.0, 90.0],  # [S]
+			"range": 400.0, "cast": 0.25},                                                                         # [N]
 	},
 	"taron": {
 		"name": "Taron", "role": "Jungler", "title": "Bojovník se sedmi ozvěnami", "phase": "mid",
@@ -198,9 +200,10 @@ const HEROES := {
 		"E": {"name": "Krok časem", "text": "Rychlý přesun. Druhým stiskem do 3 s se vrátíš tam, odkud jsi vyrazil.",
 			"aim": "dash", "use": "engage", "icon": "dash", "color": Color(1.0, 0.75, 0.4),
 			"cooldown": [16.0, 12.0], "range": 420.0, "speed": 1500.0, "back_time": 3.0, "cast": 0.0},             # [N]
-		"R": {"name": "Sedm já", "text": "Sedm ozvěn zaútočí na soupeře kolem tebe.",
+		"R": {"name": "Záznam", "text": "Dvojník začne tam, kde jsi byl před 4 s, a zopakuje celou tvoji cestu, útoky i Sek. Nejde zabít.",
 			"aim": "self", "use": "ult", "icon": "echoes", "color": Color(1.0, 0.9, 0.6), "radius": 520.0,
-			"damage": [45.0, 85.0], "hits": 7, "gap": 0.25, "cooldown": [110.0, 80.0], "cast": 0.2},               # [N]
+			"part": [0.5, 0.8], "time": 4.0, "cooldown": [110.0, 80.0],                                            # [S]
+			"cast": 0.1},                                                                                          # [N]
 	},
 	"murgan": {
 		"name": "Murgan", "role": "Jungler", "title": "Bestie z Kořenova", "phase": "early",
@@ -219,9 +222,10 @@ const HEROES := {
 		"E": {"name": "Výpad", "text": "Vyrazíš ze země a vyhodíš soupeře do vzduchu.",
 			"aim": "circle", "use": "engage", "icon": "leap", "color": Color(0.45, 0.85, 0.5),
 			"damage": [60.0, 190.0], "air": [0.7, 1.0], "cooldown": [15.0, 11.0], "range": 480.0, "radius": 190.0, "speed": 1200.0, "cast": 0.0},  # [N]
-		"R": {"name": "Zpěv kořenů", "text": "Soupeři kolem na chvíli zpanikaří a utíkají od tebe.",
-			"aim": "self", "use": "ult", "icon": "roots", "color": Color(0.4, 1.0, 0.6), "radius": 430.0,
-			"damage": [120.0, 260.0], "fear": [1.0, 1.6], "cooldown": [120.0, 90.0], "cast": 0.3},                 # [N]
+		"R": {"name": "Propad", "text": "Zem se zřítí, zraní a omráčí. Jáma zůstane minutu: projít nejde, přeskočit a přestřelit ano. Nejde udělat u věží, v základně, ani tam, kde by úplně zavřela cestu.",
+			"aim": "circle", "use": "ult", "icon": "pit", "color": Color(0.45, 1.0, 0.6),
+			"damage": [150.0, 350.0], "stun": 0.75, "delay": 0.8, "life": 60.0, "range": 600.0, "radius": 280.0, "cooldown": [130.0, 100.0],  # [S]
+			"cast": 0.3},                                                                                          # [N]
 	},
 	"vandal": {
 		"name": "Vandal", "role": "AD carry", "title": "Střelec s temnohmotným dělem", "phase": "late",
@@ -243,10 +247,10 @@ const HEROES := {
 			"aim": "cone", "use": "away", "icon": "recoil", "color": Color(1.0, 0.7, 0.35),
 			"damage": [40.0, 160.0], "cooldown": [18.0, 14.0],                                                      # [S]
 			"range": 420.0, "angle": 70.0, "back": 450.0, "speed": 1300.0, "cast": 0.0},                            # [N]
-		"R": {"name": "Černá salva", "text": "Obrovská střela letí přes velkou část mapy a zraní prvního hrdinu v cestě.",
-			"aim": "line", "use": "ult", "icon": "cannon", "color": Color(0.75, 0.45, 1.0),
-			"damage": [250.0, 550.0], "cooldown": [110.0, 80.0],                                                    # [S]
-			"range": 5000.0, "width": 130.0, "speed": 2400.0, "splash": 0.5, "radius": 260.0, "cast": 0.55},        # [N]
+		"R": {"name": "Díra ve světě", "text": "Otevře dvě spojené díry. Střely a schopnosti vletí jednou a vyletí druhou, Vandalovy zesílí. První díru určí stisk, druhou puštění klávesy.",
+			"aim": "circle", "use": "ult", "icon": "rift", "color": Color(0.75, 0.45, 1.0), "two": true,
+			"damage": [120.0, 280.0], "bonus": [0.25, 0.45], "time": [6.0, 8.0], "apart": 1600.0, "radius": 200.0, "cooldown": [110.0, 80.0],  # [S]
+			"range": 1600.0, "cast": 0.25},                                                                        # [N]
 	},
 	"saimon": {
 		"name": "Saimon", "role": "AD carry", "title": "Pirát z Větrné brány", "phase": "late",
@@ -289,9 +293,11 @@ const HEROES := {
 			"aim": "circle", "use": "trap", "icon": "roots", "color": Color(0.5, 0.85, 0.4),
 			"damage": [50.0, 170.0], "root": [1.0, 1.7], "cooldown": [15.0, 11.0], "range": 700.0, "radius": 110.0,
 			"arm": 0.6, "life": 60.0, "most": 3, "cast": 0.2},                                                      # [N]
-		"R": {"name": "Déšť větví", "text": "Na velkou plochu začnou padat šípy.",
-			"aim": "circle", "use": "ult", "icon": "rain", "color": Color(0.8, 1.0, 0.45),
-			"damage": [240.0, 510.0], "cooldown": [110.0, 80.0], "range": 2000.0, "radius": 420.0, "delay": 0.7, "duration": 2.5, "ticks": 5, "cast": 0.35},  # [N]
+		"R": {"name": "Věčný strom", "text": "Zasadí strom, který střílí po soupeřích a každou minutu dosáhne dál. Stojí, dokud ho někdo nepokácí, nový roste od začátku. Věže nezraňuje.",
+			"aim": "circle", "use": "plant", "icon": "tree", "color": Color(0.8, 1.0, 0.45),
+			"hp": [900.0, 2100.0], "damage": [40.0, 100.0], "period": 1.5, "reach": 500.0, "reach_minute": 60.0, "reach_most": 1200.0,
+			"bounty": 100.0, "range": 600.0, "cooldown": [150.0, 110.0],                                           # [S]
+			"radius": 70.0, "cast": 0.35},                                                                         # [N]
 	},
 	"ramona": {
 		"name": "Ramona", "role": "Support", "title": "Napůl člověk, napůl antilopa", "phase": "mid",
@@ -357,10 +363,10 @@ const HEROES := {
 		"E": {"name": "Výměna", "text": "Vyměníš si místo se spojencem.",
 			"aim": "ally", "use": "swap", "icon": "swap", "color": Color(0.5, 0.7, 1.0), "others": true,
 			"cooldown": [22.0, 16.0], "range": 750.0, "cast": 0.2},                                                 # [N]
-		"R": {"name": "Předpověď", "text": "Spojencům v kruhu na chvíli nemohou životy klesnout pod 1.",
-			"aim": "circle", "use": "save", "icon": "undying", "color": Color(0.85, 0.65, 1.0),
-			"time": 2.0,                                                                                            # [S]
-			"range": 800.0, "radius": 380.0, "cooldown": [130.0, 100.0], "cast": 0.15},                             # [N]
+		"R": {"name": "Smlouva", "text": "Soupeř má 2,5 s na volbu: dá Orsekovi zlato, nebo ztratí životy. Kdo nevybere nebo zlato nemá, platí životy.",
+			"aim": "foe", "use": "ult", "icon": "contract", "color": Color(0.85, 0.65, 1.0),
+			"gold": [150.0, 300.0], "price": [220.0, 460.0], "time": 2.5, "range": 700.0, "cooldown": [110.0, 80.0],  # [S]
+			"cast": 0.15},                                                                                         # [N]
 	},
 	"rosnar": {
 		"name": "Rosnar", "role": "Support", "title": "Květ z Kořenova", "phase": "early",

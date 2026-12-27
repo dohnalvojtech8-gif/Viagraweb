@@ -108,15 +108,32 @@ func hurt_lately(h: Hero, seconds := 2.0) -> bool:
 
 
 ## Doplňkové schopnosti na D a F.
-func extra(id: String, at: Vector2) -> bool:
+func extra(id: String, at: Vector2, to := Vector2.INF) -> bool:
 	var i := hero.extras.find(id)
-	return i >= 0 and hero.extra_cd[i] <= 0.0 and hero.order_extra(i, at)
+	return i >= 0 and hero.extra_cd[i] <= 0.0 and hero.order_extra(i, at, to)
+
+
+## Hodně soupeřových střel letí k botovi, vyplatí se je zastavit a poslat zpátky.
+func _incoming() -> int:
+	var n := 0
+	for s in game.spells:
+		if s is LineShot and not s.frozen and s.caster.team != hero.team and s.power > 0.0:
+			if s.place().distance_to(hero.pos) < 320.0 and (hero.pos - s.place()).dot((s as LineShot).direction) > 0.0:
+				n += 1
+	return n
+
+
+## Orsekova smlouva: zlato dá, jen když by ho cena v životech ohrozila.
+func answer() -> void:
+	if hero.offer.is_empty() or hero.offer["left"] > 1.6:
+		return
+	hero.order_answer(hero.hp - hero.offer["price"] < hero.max_hp * 0.35)
 
 
 ## Pomoc spojencům a záchrana sebe. Zkouší se vždy, v boji i mimo něj.
 func protect() -> bool:
 	if hurt_lately(hero, 1.0) and hero.hp < hero.max_hp * 0.35 and bot.foes_at(hero.pos, 900.0) > 0:
-		if extra("stit", hero.pos) or extra("obnova", hero.pos):
+		if extra("dluh", hero.pos) or extra("obnova", hero.pos):
 			return true
 	for s: String in Hero.SLOTS:
 		if not hero.can_cast(s):
@@ -146,7 +163,7 @@ func protect() -> bool:
 				if hurt_lately(hero, 1.0) and hero.hp < hero.max_hp * 0.7 and cast(s, hero.pos):
 					return true
 			"last":
-				if hurt_lately(hero, 1.0) and hero.hp < hero.max_hp * 0.22 and bot.foes_at(hero.pos, 900.0) > 0 and cast(s, hero.pos):
+				if hurt_lately(hero, 1.0) and hero.hp < hero.max_hp * 0.65 and bot.foes_at(hero.pos, 700.0) > 0 and cast(s, hero.pos):
 					return true
 	return false
 
@@ -168,7 +185,7 @@ func escape(foe: Hero, home: Vector2) -> bool:
 	if hero.edge_distance(foe) > 750.0:
 		return false
 	if hero.hp < hero.max_hp * 0.25 and hurt_lately(hero, 1.0) and hero.edge_distance(foe) < 500.0:
-		if extra("proud", home) or extra("tiha", foe.pos) or extra("skok", home) or extra("ozvena", home):
+		if extra("proud", home) or extra("naklon", foe.pos, foe.pos * 2.0 - hero.pos) or extra("skok", home) or extra("ozvena", home):
 			return true
 	for s: String in Hero.SLOTS:
 		if not hero.can_cast(s):
@@ -201,15 +218,27 @@ func escape(foe: Hero, home: Vector2) -> bool:
 func fight(foe: Hero) -> bool:
 	var d := hero.pos.distance_to(foe.pos)
 	var close := hero.in_attack_range(foe)
-	if foe.hp < foe.max_hp * 0.45 and foe.hp > hero.damage and extra("zar", foe.pos):
+	if foe.hp < foe.max_hp * 0.45 and foe.hp > hero.damage and extra("sazka", foe.pos):
 		return true
-	if not close and foe.hp < foe.max_hp * 0.6 and extra("tiha", foe.pos):
+	if not close and foe.hp < foe.max_hp * 0.6 and extra("naklon", foe.pos, hero.pos):
+		return true
+	if _incoming() > 0 and extra("cas", hero.pos, foe.pos):
 		return true
 	for s: String in ["R", "W", "E", "Q"]:
 		if not hero.can_cast(s):
 			continue
 		match use_of(s):
+			"plant":
+				if cast(s, hero.pos.lerp(foe.pos, 0.3)):
+					return true
 			"ult":
+				if hero.hero_id == "taron":
+					# Záznam se vyplatí, až když je co zopakovat.
+					if close and hero.kit.recorded() >= 2 and cast(s, foe.pos):
+						return true
+					continue
+				if hero.hero_id == "kiril" and d < 600.0 and foe.hp < foe.max_hp * 0.8 and cast(s, foe.pos):
+					return true
 				var many := bot.foes_at(foe.pos, 500.0) >= 2
 				if reaches(s, foe) and (foe.hp < foe.max_hp * 0.7 or many) and foe.hp > hero.damage * 1.5 and cast(s, aim_at(foe, s)):
 					return true
@@ -280,6 +309,10 @@ func idle() -> bool:
 		if not hero.can_cast(s):
 			continue
 		match use_of(s):
+			"plant":
+				# Strom patří před vlastní věž, kde ho má kdo hlídat.
+				if bot.rng.randf() < 0.05 and not hero.at_spawn() and bot.foes_at(hero.pos, 1500.0) == 0 and hero.pos.distance_to(Arena.core_point(hero.team)) > 2500.0:
+					return cast(s, hero.pos + bot.forward() * 200.0)
 			"scout":
 				if bot.rng.randf() < 0.04:
 					return cast(s, hero.pos + bot.forward() * 1400.0)

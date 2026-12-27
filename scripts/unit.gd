@@ -2,7 +2,7 @@ class_name Unit
 extends Node3D
 ## Společný základ pro hrdiny, miniony a stavby.
 
-enum Kind { HERO, MINION, TOWER, CORE, MONSTER }
+enum Kind { HERO, MINION, TOWER, CORE, MONSTER, TREE }
 
 var game: Game
 var id := 0                    ## stejné číslo jednotky u všech hráčů online zápasu
@@ -85,7 +85,7 @@ func setup(g: Game, t: int, at: Vector2) -> void:
 
 
 func is_structure() -> bool:
-	return kind == Kind.TOWER or kind == Kind.CORE
+	return kind == Kind.TOWER or kind == Kind.CORE or kind == Kind.TREE
 
 
 func can_be_hit() -> bool:

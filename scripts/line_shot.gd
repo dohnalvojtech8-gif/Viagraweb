@@ -58,7 +58,7 @@ func _collide() -> void:
 	found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	for f: Array in found:
 		hit[f[1]] = true
-		on_hit.call(f[1])
+		deliver(on_hit, f[1])
 		if hit.size() >= most:
 			pos = (f[1] as Unit).pos
 			done = true

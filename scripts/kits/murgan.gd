@@ -43,12 +43,24 @@ func e(p: Vector2) -> void:
 				u.apply_air(val("E", "air")))
 
 
-func r(_p: Vector2) -> void:
-	var radius: float = hero.skill("R")["radius"]
-	game.show_fx("roots", [hero.pos, radius, color("R")])
-	for u in foes(hero.pos, radius):
-		if hit(u, val("R", "damage"), "R"):
-			u.apply_fear(val("R", "fear"), hero.pos)
+func has_target(slot: String, p: Vector2) -> bool:
+	return game.pit_allowed(aim("R", p), hero.skill("R")["radius"]) if slot == "R" else super(slot, p)
+
+
+func r(p: Vector2) -> void:
+	var s := hero.skill("R")
+	var z := zone("R", aim("R", p), {"kind": "sinkhole"})
+	var amount := val("R", "damage")
+	z.on_pulse = func(u: Unit) -> void:
+		if hit(u, amount, "R"):
+			u.apply_stun(s["stun"])
+	z.on_start = func() -> void:
+		game.show_fx("cave_in", [z.center, z.radius, color("R")])
+		if game.pit_allowed(z.center, z.radius):
+			var pit := Pit.new(hero, z.center, z.radius, s["life"], {"kind": "pit", "color": color("R")})
+			pit.opening = s["stun"]
+			game.add_spell(pit)
+	game.add_spell(z)
 
 
 func tick(delta: float) -> void:
