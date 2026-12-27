@@ -2,8 +2,6 @@ extends Kit
 ## Kiril: první útok ze zálohy zraní víc, R zaplaví okolí a schová ho ve vodě.
 
 var _idle := 100.0
-var _leap: Hero
-var _leap_left := 0.0
 var _sea: Zone                        ## Potopa
 var _shown := 0.0                     ## po útoku je na okamžik vidět
 
@@ -29,7 +27,7 @@ func q(p: Vector2) -> void:
 			return
 		game.show_fx("arc", [hero.pos, dir if not second else dir.rotated(0.15), s["range"], s["angle"], color("Q")])
 		for u in in_cone("Q", hero.pos + dir * 100.0):
-			var alone := second and u.kind == Unit.Kind.HERO and game.friends_near(u, s["alone_radius"]) == 0
+			var alone := u.kind == Unit.Kind.HERO and game.friends_near(u, s["alone_radius"]) == 0
 			hit(u, amount * (1.0 + s["alone"] if alone else 1.0), "Q")
 	cut.call(false)
 	later(0.18, cut.bind(true))
@@ -52,8 +50,6 @@ func e(p: Vector2) -> void:
 			game.show_fx("impact", [foe, color("E")])
 			hit(foe, val("E", "damage"), "E")
 			hero.order_attack(foe))
-	_leap = foe
-	_leap_left = hero.skill("E")["reset"]
 
 
 func r(p: Vector2) -> void:
@@ -88,8 +84,8 @@ func before_cast(slot: String) -> void:
 
 
 func on_kill(victim: Unit) -> void:
-	if victim == _leap and _leap_left > 0.0:
-		hero.cooldowns["E"] = 0.0
+	if victim.kind == Unit.Kind.HERO:
+		hero.cooldowns["E"] = minf(hero.cooldowns["E"], hero.skill("E")["reset"])
 
 
 func tick(delta: float) -> void:
@@ -97,7 +93,6 @@ func tick(delta: float) -> void:
 	_idle += delta
 	if _idle >= hero.data["P"]["wait"]:
 		state = 1
-	_leap_left = maxf(0.0, _leap_left - delta)
 	_shown = maxf(0.0, _shown - delta)
 	if _in_water() and _shown <= 0.0:
 		hero.stealth_left = maxf(hero.stealth_left, 0.15)

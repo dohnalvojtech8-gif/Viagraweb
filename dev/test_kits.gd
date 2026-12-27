@@ -169,7 +169,7 @@ func _ishara() -> void:
 	h.kit.state = 0
 	_cast("Q", foe.pos, 0.35)
 	_run(3.4)
-	_expect("Ishara ve dne pálí", _close(_lost(foe), 70 + 12), _lost(foe))
+	_expect("Ishara ve dne pálí", _close(_lost(foe), 70 + 36), _lost(foe))
 	_reset()
 	_cast("Q", foe.pos, 0.5, 70)
 	_expect("Ishara v noci zpomaluje", foe.slow_left > 0.0 and is_equal_approx(foe.slow_amount, 0.2))
@@ -183,7 +183,7 @@ func _ishara() -> void:
 	_reset(500)
 	h.kit.state = 1
 	_cast("R", foe.pos, 6.5)
-	_expect("Ishara R: obě rány", _lost(foe) >= 250 and _lost(foe) <= 270, _lost(foe))
+	_expect("Ishara R: obě rány", _lost(foe) >= 280 and _lost(foe) <= 292, _lost(foe))
 
 
 func _bastin() -> void:
@@ -260,7 +260,7 @@ func _brenna() -> void:
 
 func _kiril() -> void:
 	_reset(180)
-	_cast("Q", foe.pos, 0.6, 32.5 + 32.5 * 1.3)
+	_cast("Q", foe.pos, 0.6, 65 * 1.3)
 	_reset()
 	_cast("W", h.pos, 0.2)
 	g.look()
@@ -273,7 +273,7 @@ func _kiril() -> void:
 	_expect("Kiril E doskočí", h.edge_distance(foe) < 60.0 and _lost(foe) >= 60, [h.edge_distance(foe), _lost(foe)])
 	foe.hp = 1.0
 	g.deal(h, foe, 5.0)
-	_expect("Kiril E se po zabití obnoví", h.cooldowns["E"] == 0.0)
+	_expect("Kiril E se po zabití obnoví", is_equal_approx(h.cooldowns["E"], 2.0))
 	_reset(300)
 	_put(foe2, _m(600))
 	_cast("R", _m(100), 0.4)

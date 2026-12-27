@@ -5,7 +5,7 @@ var _night := false
 
 
 func passive_text() -> String:
-	return "Teď je noc, schopnosti zpomalují" if state else "Teď je den, schopnosti pálí za %d" % roundi(hero.passive_value())
+	return "Teď je noc, schopnosti zpomalují" if state else "Teď je den, schopnosti pálí %d za sekundu" % roundi(hero.passive_value())
 
 
 func before_cast(slot: String) -> void:
@@ -20,7 +20,7 @@ func _touch(night: bool) -> Callable:
 		if night:
 			u.apply_slow(p["slow"], p["slow_time"])
 		else:
-			u.add_burn(hero, hero.passive_value() / p["time"], p["time"], "P")
+			u.add_burn(hero, hero.passive_value(), p["time"], "P")
 
 
 func q(p: Vector2) -> void:

@@ -72,8 +72,7 @@ func tick(delta: float) -> void:
 	super(delta)
 	_temper = maxf(0.0, _temper - delta)
 	_master = maxf(0.0, _master - delta)
-	if not hero.in_combat(3.0):
-		heat = maxf(0.0, heat - hero.data["P"]["cool"] * delta)
+	heat = maxf(0.0, heat - hero.data["P"]["cool"] * delta)
 	state = (1 if _hammer else 0) + (2 if _master > 0.0 else 0) + (4 if _hot() else 0)
 
 

@@ -166,7 +166,7 @@ const HEROES := {
 		"radius": 55.0, "height": 2.3, "color": Color(0.3, 0.9, 0.85),
 		"items": ["prorazec", "boty-vetru", "hnev", "srdce-hvezdy", "rozparac", "srdce-haje"],
 		"P": {"name": "Z hlubiny", "text": "První útok ze zálohy zraní víc.", "base": 30.0, "level": 7.0, "wait": 5.0},  # [N]
-		"Q": {"name": "Dvojí řez", "text": "Dva rychlé seky. Druhý je silnější proti osamocenému soupeři.",
+		"Q": {"name": "Dvojí řez", "text": "Dva rychlé seky, oba silnější proti osamocenému soupeři.",
 			"aim": "cone", "use": "hit", "icon": "slashes", "color": Color(0.4, 0.95, 0.9),
 			"damage": [65.0, 225.0], "cooldown": [7.0, 5.0],                                                       # [S]
 			"range": 280.0, "angle": 110.0, "alone": 0.3, "alone_radius": 500.0, "cast": 0.15},                    # [N]
@@ -174,7 +174,7 @@ const HEROES := {
 			"aim": "self", "use": "stealth", "icon": "shadow", "color": Color(0.3, 0.55, 0.7),
 			"time": [1.5, 2.5], "cooldown": [18.0, 14.0],                                                          # [S]
 			"speed_up": 0.3, "cast": 0.0},                                                                         # [N]
-		"E": {"name": "Příliv", "text": "Skočíš k soupeři. Když ho do 2 s zabiješ, můžeš skočit znovu.",
+		"E": {"name": "Příliv", "text": "Skočíš k soupeři. Když zabiješ hrdinu, obnova skončí nejpozději do 2 s.",
 			"aim": "foe", "use": "engage", "icon": "leap", "color": Color(0.3, 0.75, 0.95),
 			"damage": [60.0, 200.0], "cooldown": [14.0, 10.0],                                                     # [S]
 			"range": 500.0, "speed": 1600.0, "reset": 2.0, "cast": 0.0},                                           # [N]
