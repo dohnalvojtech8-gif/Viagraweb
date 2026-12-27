@@ -599,9 +599,7 @@ func _rain(n: Node3D, radius: float, color: Color, time: float) -> void:
 	p.mesh = m
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.add_child(p)
-	get_tree().create_timer(maxf(0.1, time - 0.4)).timeout.connect(func() -> void:
-		if is_instance_valid(p):
-			p.emitting = false)
+	n.create_tween().tween_property(p, "emitting", false, 0.0).set_delay(maxf(0.1, time - 0.4))
 
 
 func spell_end(node: Node3D, look: Dictionary, at: Vector2) -> void:

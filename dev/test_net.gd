@@ -42,7 +42,8 @@ func _ready() -> void:
 		await Net.joined
 		await get_tree().create_timer(0.3, true, false, true).timeout
 		var heroes: Array = HeroData.HEROES.keys()
-		Net.wish("hero", heroes[randi() % 15])
+		var want := OS.get_environment("HERO")      # HERO=rosnar vynutí hrdinu
+		Net.wish("hero", want if want != "" else heroes[randi() % heroes.size()])
 		Net.wish("extra", "proud")
 
 

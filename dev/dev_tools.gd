@@ -75,7 +75,13 @@ func _bake() -> void:
 
 func _simulate(seed_: int) -> void:
 	seed(seed_)
-	var g := _new_game()
+	var who := MatchSetup.fresh()
+	for s in who.slots:
+		s["who"] = MatchSetup.Who.BOT
+	var want := OS.get_environment("HERO")      # HERO=rosnar dá modrým určitého hrdinu
+	if want != "":
+		who.slots[Hero.ROLES.find(HeroData.of(want)["role"])]["hero"] = want
+	var g := _new_game(who)
 	g.rng.seed = seed_
 	for i in g.heroes.size():
 		var c := Bot.new(g, g.heroes[i], seed_ * 100 + i)
@@ -959,7 +965,7 @@ func _gallery(dir: String) -> void:
 	main.menu.visible = false
 	main.select.visible = true
 	if want.call("vyber"):
-		main.select.pick("murgan")
+		main.select.pick("rosnar")
 		main.select.go_to(1)
 		await _snap(dir, "vyber")
 	if want.call("online"):

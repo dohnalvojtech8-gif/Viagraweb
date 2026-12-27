@@ -32,11 +32,11 @@ static func visit(h: Hero) -> void:
 		if id == "":
 			break
 		if h.items.size() >= Hero.ITEM_SLOTS and "lektvar" in h.items and Items.ALL[id]["from"] not in h.items:
-			h.sell(h.items.find("lektvar"))
-		if h.buy(id):
+			h.order_sell(h.items.find("lektvar"))
+		if h.order_buy(id):
 			continue
 		var base: String = Items.ALL[id]["from"]
-		if base in h.items or not h.buy(base):
+		if base in h.items or not h.order_buy(base):
 			break
-	while h.potions < 2 and h.level < 10 and h.items.size() < Hero.ITEM_SLOTS and h.buy("lektvar"):
+	while h.potions < 2 and h.level < 10 and h.items.size() < Hero.ITEM_SLOTS and h.order_buy("lektvar"):
 		pass
