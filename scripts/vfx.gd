@@ -33,6 +33,8 @@ static func shader(name: String, o := {}) -> ShaderMaterial:
 			m.set_shader_parameter("bark_n", tex("kura-n"))
 	if name != "dym" and name != "castice":
 		m.set_shader_parameter("flow", tex("proud"))
+	if name in ["ohon", "kotouc", "voda", "kupole", "sklon", "zem", "hradba"]:
+		m.set_shader_parameter("fade", 1.0)               # jinak ho tween nenajde
 	for k: String in o:
 		m.set_shader_parameter(k, o[k])
 	return m

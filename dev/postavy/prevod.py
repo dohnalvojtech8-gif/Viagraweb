@@ -130,7 +130,7 @@ def _png(im, size, q=None):
     return o.getvalue()
 
 
-def save(path, v, f, uv, mat, b, W, clips, tex=2048, glow=None):
+def save(path, v, f, uv, mat, b, W, clips, tex=2048, glow=None, weapons=None):
     """glow(barva 0..1 HxWx3) vrátí svítící část textury, třeba lávu."""
     top = np.argsort(-W, 1)[:, :4]
     tw = np.take_along_axis(W, top, 1)
@@ -164,6 +164,21 @@ def save(path, v, f, uv, mat, b, W, clips, tex=2048, glow=None):
     M = {"name": "postava", "pbrMetallicRoughness": pbr, "doubleSided": True}
     if mat.normalTexture is not None:
         M["normalTexture"] = image(mat.normalTexture, 95)
+    M2 = []
+    if weapons:                                              # zbraně mají barvy ve vrcholech a materiál hry
+        at, faces, base = {k: [] for k in ("v", "n", "uv", "uv2", "c", "j")}, [], 0
+        for x, d in weapons.items():
+            for k in ("n", "uv", "uv2", "c"):
+                at[k].append(d[k])
+            at["v"].append(d["v"] + b.head[x])
+            at["j"].append(np.tile([b.bones.index(x), 0, 0, 0], (len(d["v"]), 1)))
+            faces.append(d["f"] + base)
+            base += len(d["v"])
+        at = {k: np.vstack(q) for k, q in at.items()}
+        M2 = [{"name": "Zbran", "primitives": [{"attributes": {
+            "POSITION": g.acc(at["v"].astype("f4"), "VEC3", True), "NORMAL": g.acc(at["n"].astype("f4"), "VEC3"), "TEXCOORD_0": g.acc(at["uv"].astype("f4"), "VEC2"),
+            "TEXCOORD_1": g.acc(at["uv2"].astype("f4"), "VEC2"), "COLOR_0": g.acc(at["c"].astype("f4"), "VEC4"), "JOINTS_0": g.acc(at["j"].astype("u2"), "VEC4"),
+            "WEIGHTS_0": g.acc(np.tile([1, 0, 0, 0], (base, 1)).astype("f4"), "VEC4")}, "indices": g.acc(np.vstack(faces).astype("u4").ravel(), "SCALAR"), "material": 1}]}]
     if glow:
         c = np.asarray(mat.baseColorTexture.convert("RGB"), dtype=np.float32) / 255
         M["emissiveTexture"] = image(Image.fromarray((np.clip(glow(c), 0, 1) * 255).astype("u1")))
@@ -177,9 +192,11 @@ def save(path, v, f, uv, mat, b, W, clips, tex=2048, glow=None):
         ib[i, 3, :3] = -b.head[x]
     k = len(b.bones)
     nodes.append({"name": "Telo", "mesh": 0, "skin": 0})
-    g.j.update(nodes=nodes, meshes=[{"primitives": [prim], "name": "Telo"}], materials=[M], images=images, textures=[{"source": i} for i in range(len(images))],
+    if M2:
+        nodes.append({"name": "Zbran", "mesh": 1, "skin": 0})
+    g.j.update(nodes=nodes, meshes=[{"primitives": [prim], "name": "Telo"}] + M2, materials=[M] + [{"name": "postava"}] * len(M2), images=images, textures=[{"source": i} for i in range(len(images))],
                skins=[{"joints": list(range(k)), "skeleton": 0, "inverseBindMatrices": g.acc(ib.astype("f4").reshape(-1, 16), "MAT4")}],
-               scenes=[{"nodes": [0, k]}], scene=0, animations=[])
+               scenes=[{"nodes": [0, k] + [k + 1] * len(M2)}], scene=0, animations=[])
     for name, (t, rot, hip) in clips.items():
         ti = g.acc(t.astype("f4"), "SCALAR", True)
         a = {"name": name, "samplers": [], "channels": []}
@@ -249,6 +266,7 @@ KLOUBY = {
                "tail_head": (0, 1.9, 0.12), "clavicle": (0.06, 1.5, -0.05), "upperarm": (0.33, 1.42, -0.12), "lowerarm": (0.5, 1.19, -0.08), "hand": (0.64, 0.95, 0.0), "middle_01": (0.7, 0.79, 0.04),
                "tail_middle_01_l": (0.69, 0.68, 0.06), "tail_middle_01_r": (-0.69, 0.68, 0.06),
                "thigh": (0.2, 0.86, 0.0), "calf": (0.22, 0.51, 0.05), "foot": (0.235, 0.14, -0.06), "ball": (0.27, 0.04, 0.14), "tail_ball_l": (0.28, 0.03, 0.24), "tail_ball_r": (-0.28, 0.03, 0.24)}}
+JAS = {"lekron": (2.7, 1.0), "rosnar": (2.7, 1.4)}
 VYSKA = {"lekron": 5.6, "rosnar": 2.35}
 KLOUBY["rosnar"] = {k: tuple(x * VYSKA["rosnar"] / 2.0 for x in v) for k, v in KLOUBY["rosnar"].items()}
 
@@ -269,17 +287,24 @@ def brighter(im, k, sat=1.0):
 
 
 def make(who, src, out):
+    import boj
     import pohyby
     v, f, uv, mat = load(src, VYSKA[who])
     b = Kostra(KLOUBY[who])
     W = weights(v, f, b)
-    clips = getattr(pohyby, who)(b)
+    weapons = None
+    if hasattr(boj, who.replace("-", "_")):
+        weapons = boj.arm(b, who)
+        W = np.hstack([W, np.zeros((len(W), len(b.bones) - W.shape[1]))])
+        clips = getattr(boj, who.replace("-", "_"))(b)
+    else:
+        clips = getattr(pohyby, who)(b)
     glow = lava if who == "lekron" else None
     if glow:
         c = np.asarray(mat.baseColorTexture.convert("RGB"), dtype=np.float32) / 255
         hot = glow(c)
-    mat.baseColorTexture = brighter(mat.baseColorTexture, *{"lekron": (2.7, 1.0), "rosnar": (2.7, 1.4)}[who])
-    save(out, v, f, uv, mat, b, W, clips, glow=(lambda _c: hot) if glow else None)
+    mat.baseColorTexture = brighter(mat.baseColorTexture, *JAS.get(who, (2.2, 1.15)))
+    save(out, v, f, uv, mat, b, W, clips, glow=(lambda _c: hot) if glow else None, weapons=weapons)
 
 
 if __name__ == "__main__":

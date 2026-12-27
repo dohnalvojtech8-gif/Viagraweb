@@ -11,7 +11,7 @@ const MATTER := {
 	"lava": {"lit": Color(0.5, 0.42, 0.38), "dark": Color(0.1, 0.07, 0.06), "smoke": 0.5, "crack": 1.5, "chip": Color(0.3, 0.24, 0.22), "lift": 1.0, "hot": 0.35},
 	"stone": {"lit": Color(0.68, 0.6, 0.52), "dark": Color(0.2, 0.16, 0.14), "smoke": 0.6, "crack": 0.5, "chip": Color(0.36, 0.3, 0.26)},
 	"steel": {"lit": Color(0.55, 0.5, 0.45), "dark": Color(0.15, 0.12, 0.1), "smoke": 0.2, "sparks": 1.7},
-	"sun": {"lit": Color(0.9, 0.8, 0.6), "dark": Color(0.4, 0.3, 0.18), "smoke": 0.16, "crack": 0.9, "lift": 1.0, "rays": true},
+	"sun": {"lit": Color(0.9, 0.8, 0.6), "dark": Color(0.4, 0.3, 0.18), "smoke": 0.16, "crack": 0.5, "lift": 1.0, "rays": true},
 	"leaf": {"lit": Color(0.5, 0.56, 0.4), "dark": Color(0.1, 0.13, 0.07), "smoke": 0.25, "leaves": Color(0.45, 0.72, 0.24), "lift": 0.5},
 	"claw": {"lit": Color(0.42, 0.38, 0.3), "dark": Color(0.1, 0.09, 0.07), "smoke": 0.4, "leaves": Color(0.3, 0.4, 0.2), "chip": Color(0.28, 0.22, 0.16)},
 	"dust": {"lit": Color(0.78, 0.7, 0.52), "dark": Color(0.26, 0.2, 0.13), "smoke": 0.7, "chip": Color(0.6, 0.53, 0.38)},
@@ -87,7 +87,7 @@ static func blast(fx: Node3D, at: Vector3, radius: float, color: Color) -> void:
 	Vfx.shock(n, Vector3(0, 0.14, 0), radius * 1.08, color.lightened(0.15), 0.5, 2.6)
 	if m.get("crack", 0.0) > 0.0:
 		Vfx.cracked(n, Vector3(0, 0.07, 0), radius, color, 2.0, 0.0, m["crack"], 0.2)
-	Vfx.particles(n, Vector3(0, 0.6, 0), Vfx.STAR, {"amount": 4, "life": 0.26, "speed": Vector2(0, 0.5), "gravity": Vector3.ZERO, "size": Vector2(0.8, 1.4) * radius, "color": color.lightened(0.3), "end": color, "energy": 2.4})
+	Vfx.particles(n, Vector3(0, 0.6, 0), Vfx.STAR, {"amount": 4, "life": 0.26, "speed": Vector2(0, 0.5), "gravity": Vector3.ZERO, "size": Vector2(0.8, 1.4) * minf(radius, 2.2), "color": color.lightened(0.2), "end": color, "energy": 1.7})
 	Vfx.particles(n, Vector3(0, 0.25, 0), Vfx.SPARK, {"amount": int(54 * many * m.get("sparks", 1.0)), "life": 0.75, "ring": radius * 0.5, "speed": Vector2(3, 10), "spread": 50.0, "out": radius * 1.1, "gravity": Vector3(0, -12 + 9.0 * m.get("lift", 0.0), 0), "damp": 3.0,
 		"size": Vector2(0.1, 0.28), "color": color.lightened(0.4), "end": color, "energy": 4.5, "along": true, "stretch": 3.2})
 	_debris(n, Vector3(0, 0.2, 0), color, m, int(26 * many), 9.0, radius * 0.7)
@@ -128,7 +128,7 @@ static func aura(h: Unit, time: float, color: Color) -> void:
 	var r := h.radius * 0.01 + 0.45
 	var n := Node3D.new()
 	h.add_child(n)
-	var disk := UltFx._disk(n, "kotouc", Vector3(0, 0.09, 0), r * 1.7, {"color": color, "hot": color.lightened(0.4), "inner": 0.42, "spin": 1.6, "energy": 1.1, "dark": 0.35, "fade": 0.0})
+	var disk := UltFx._disk(n, "kotouc", Vector3(0, 0.09, 0), r * 1.7, {"color": color, "hot": color.lightened(0.4), "inner": 0.42, "spin": 1.6, "energy": 0.8, "dark": 0.35, "fade": 0.0})
 	Vfx.particles(n, Vector3(0, 0.4, 0), Vfx.SPARK, {"amount": 34, "life": 0.9, "once": false, "ring": r, "ring_in": r * 0.75, "tall": 0.9, "speed": Vector2(0.4, 1.6), "spread": 25.0, "gravity": Vector3(0, 2.2, 0), "local": true,
 		"size": Vector2(0.06, 0.17), "color": color.lightened(0.35), "end": color, "energy": 3.6, "along": true, "stretch": 2.4, "swirl": 1.4})
 	if m.has("leaves"):
@@ -162,7 +162,7 @@ static func beam(fx: Node3D, from: Vector3, to: Vector3, color: Color, width: fl
 	var n := _spot(fx, from, 1.2)
 	n.basis = Basis.looking_at(-gap)                       # ohon míří po +Z
 	var thick := maxf(width, 0.07)
-	var body := tail(n, color, thick * 1.5, long, {"taper": 0.0, "pace": 5.0, "core": 1.6, "energy": 1.5})
+	var body := tail(n, color, thick * (0.85 if thick > 0.15 else 1.5), long, {"taper": 0.0, "pace": 5.0, "core": 0.9 if thick > 0.15 else 1.6, "energy": 0.8 if thick > 0.15 else 1.5})
 	var t := body.create_tween()
 	t.tween_interval(0.06)
 	t.tween_property(body.material_override, "shader_parameter/fade", 0.0, 0.32).set_ease(Tween.EASE_IN)
@@ -304,7 +304,7 @@ static func _projectile(n: Node3D, kind: String, color: Color) -> void:
 				strip.create_tween().set_loops().tween_property(strip, "rotation:z", TAU, 0.8 + 0.1 * i).from(0.0)
 			tail(n, Color(0.6, 1.0, 0.45), 0.35, 2.2, {"energy": 0.9})
 			wake(n, color, 1.3)
-	Vfx.light(n, Vector3.ZERO, color, 5.5, 5.0, 4.0, 0.2)
+	Vfx.light(n, Vector3.ZERO, color, 5.0, 3.6, 2.8, 0.2)
 
 
 ## Zem se před hrdinou zvedá: kameny vyráží z dlažby v řadě za sebou a zase se propadnou.
