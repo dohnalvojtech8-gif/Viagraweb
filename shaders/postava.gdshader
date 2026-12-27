@@ -42,8 +42,8 @@ void fragment() {
 		bump = fine * 0.5 + big;
 		ROUGHNESS = 0.92;
 	} else if (k == 2) {
-		float worn = smoothstep(0.55, 0.8, noise(rest * 60.0) * 0.6 + big * 0.5);
-		c = c * (0.7 + 0.6 * big) + worn * vec3(0.06, 0.04, 0.025);
+		float worn = smoothstep(0.5, 0.95, noise(rest * 60.0) * 0.6 + big * 0.5);
+		c = c * (0.78 + 0.44 * big + 0.5 * worn);
 		bump = fine * 0.4 + big;
 		ROUGHNESS = 0.55 + 0.25 * fine;
 	} else if (k == 3) {
@@ -58,11 +58,21 @@ void fragment() {
 		ROUGHNESS = 0.95;
 	} else if (k == 5) {
 		c = mix(c, c * team, step(2.9, dot(c, vec3(1.0))));  // bílá svítí barvou týmu
-		EMISSION = c * (3.0 + 1.2 * sin(TIME * 3.0 + rest.y * 9.0));
+		EMISSION = c * (1.7 + 0.5 * sin(TIME * 3.0 + rest.y * 9.0));
 	} else if (k == 6) {
 		c *= 0.5 + 0.9 * big;
 		bump = big + fine;
 		ROUGHNESS = 0.9;
+	} else if (k == 8) {
+		// kámen popraskaný lávou
+		c *= 0.55 + 0.8 * big;
+		vec3 q = rest * 6.5 + vec3(noise(rest * 9.0), noise(rest * 9.0 + 5.0), noise(rest * 9.0 + 9.0)) * 1.3;
+		float vein = abs(noise(q) - 0.5);
+		float hot = smoothstep(0.022, 0.004, vein) * smoothstep(0.42, 0.62, noise(rest * 3.1 + 4.0));
+		c = mix(c, c * 0.35, smoothstep(0.045, 0.01, vein));
+		bump = big + fine * 0.6 + smoothstep(0.0, 0.05, vein) * 1.2;
+		ROUGHNESS = 0.95;
+		EMISSION = vec3(1.0, 0.22, 0.03) * hot * (2.4 + 0.8 * sin(TIME * 2.0 + rest.y * 5.0));
 	}
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;

@@ -251,9 +251,9 @@ func _plant_all() -> void:
 func _props() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
-	var stone := Models.mat(Color(0.22, 0.23, 0.29), 0.9)
 	var group := Node3D.new()
-	# Svítící kameny podél linií
+	var lantern := Flora.lantern()
+	# Lucerny podél linií
 	for team in 2:
 		var glow := Models.mat(Models.TEAM[team], 0.3, 0.0, 2.2)
 		for lane: String in Arena.LANES:
@@ -264,9 +264,9 @@ func _props() -> void:
 					var d := Arena.distances(p)
 					if minf(minf(d.y, d.z), d.w) < 40.0:
 						continue
-					var n := Models.pivot(group, "Lamp", Arena.to_world(p))
-					Models.add(n, Models.prism(0.16, 0.24, 0.7, 6), stone, Vector3(0, 0.35, 0))
-					Models.add(n, Models.prism(0.0, 0.13, 0.42, 5), glow, Vector3(0, 0.95, 0))
+					_stand(lantern, p, s)
+					Models.add(group, Models.prism(0.0, 0.13, 0.24, 5), glow, Arena.to_world(p, 1.68))
+					Models.add(group, Models.prism(0.13, 0.0, 0.16, 5), glow, Arena.to_world(p, 1.48))
 				s += 700.0
 	# Kameny na březích řeky
 	for i in 260:
@@ -276,45 +276,102 @@ func _props() -> void:
 		if minf(minf(d.x, d.y), d.w) < 40.0 or d.z < -90.0:
 			continue
 		_put(_bank[i % 2], _tree_material, p, rng.randf_range(0.25, 0.6), Color.WHITE, rng, true)
+	_walls()
+	_forge(group)
 	_plant_all()
-	# Hradby základen, otevřené tam, kde vedou linie
+	add_child(group)
+	Models.bake(group, "props")
+
+
+## Kus stavby na daném místě, otočený o úhel.
+func _stand(mesh: Mesh, p: Vector2, angle := 0.0, size := 1.0, tint := Color.WHITE, y := 0.0) -> void:
+	var key := [Vector2i((p * 0.01 / TILE).floor()), mesh]
+	if not _beds.has(key):
+		_beds[key] = {"material": _tree_material, "shadow": true, "at": [], "tint": []}
+	_beds[key]["at"].append(Transform3D(Basis(Vector3.UP, angle).scaled(Vector3.ONE * size), Arena.to_world(p, y)))
+	_beds[key]["tint"].append(tint)
+
+
+## Hradby základen, otevřené tam, kde vedou linie. U bran stojí vyšší věže s praporci.
+func _walls() -> void:
+	var banner := Flora.banner()
 	for team in 2:
+		var parts := [Flora.wall(team, 1), Flora.wall(team, 2), Flora.wall(team, 3)]
+		var small := Flora.turret(team, 6)
+		var gate := Flora.turret(team, 9)
+		var cloth: Color = Models.TEAM[team] * 0.5
 		var c := Arena.core_point(team)
-		for i in 64:
-			var a := TAU * i / 64.0
-			var at := c + Vector2.from_angle(a) * (Arena.BASE_RADIUS + 60.0)
-			var d := Arena.distances(at)
-			if d.x < 60.0:
+		const COUNT := 64
+		var open: Array[bool] = []
+		for i in COUNT:
+			open.append(Arena.distances(c + Vector2.from_angle(TAU * i / COUNT) * (Arena.BASE_RADIUS + 60.0)).x < 60.0)
+		for i in COUNT:
+			if open[i]:
 				continue
-			Models.add(group, Models.box(2.25, 1.5 if i % 4 else 2.3, 0.7), stone, Arena.to_world(at, 0.7), Vector3(0, -a + PI / 2, 0))
-	# Kovárna: kamenné sloupy s lávou v půlkruhu za Lekronem
+			var a := TAU * i / COUNT
+			var at := c + Vector2.from_angle(a) * (Arena.BASE_RADIUS + 60.0)
+			var turn := -a + PI / 2
+			if open[(i + 1) % COUNT] or open[(i + COUNT - 1) % COUNT]:
+				_stand(gate, at, turn)
+				_stand(banner, at, PI / 4, 1.15, cloth, 3.6)
+			elif i % 6 == 0:
+				_stand(small, at, turn)
+			else:
+				_stand(parts[i % 3], at, turn)
+		# Praporce v kruhu kolem jádra
+		for i in 8:
+			var a := TAU * (i + 0.5) / 8.0
+			var at := c + Vector2.from_angle(a) * 1240.0
+			if Arena.distances(at).x > 40.0:
+				_stand(banner, at, PI / 4, 1.0, cloth)
+
+
+## Lekronova kovárna: sloupy v půlkruhu, žhavé praskliny, řetězy a kovadlina.
+func _forge(group: Node3D) -> void:
 	var lava := Models.mat(Color(1.0, 0.36, 0.06), 0.4, 0.0, 2.6)
+	var chain := Models.mat(Color(0.08, 0.07, 0.08), 0.5, 0.7)
 	var forge := Arena.at(Arena.LEKRON)
+	var tops: Array[Vector3] = []
 	for i in 7:
 		var o := Vector2.from_angle(PI + PI / 4.0 + (i - 3) * 0.33) * 830.0
 		if Arena.distances(forge + o).z > -70.0:
 			continue
+		var tall := 2.6 + 0.9 * (3 - absi(i - 3))
+		var turn := -o.angle() - PI / 2
+		_stand(Flora.forge_pillar(tall, 20 + i), forge + o, turn)
 		var n := Models.pivot(group, "Pillar", Arena.to_world(forge + o))
-		var tall := 2.2 + 0.9 * (3 - absi(i - 3))
-		Models.add(n, Models.prism(0.35, 0.62, tall, 6), stone, Vector3(0, tall * 0.5, 0))
-		Models.add(n, Models.box(0.12, tall * 0.7, 0.08), lava, Vector3(0, tall * 0.5, 0.5), Vector3(-0.1, 0, 0.1))
-		Models.add(n, Models.prism(0.0, 0.4, 0.8, 6), stone, Vector3(0, tall + 0.3, 0))
-	add_child(group)
-	Models.bake(group, "props")
+		n.rotation.y = turn
+		for k in 3:
+			Models.add(n, Models.box(0.07, tall * 0.24, 0.05), lava, Vector3(0.16 * (k - 1), tall * (0.25 + 0.2 * k), 0.5 - k * 0.06), Vector3(-0.08, 0, 0.35 * (k - 1)))
+		tops.append(Arena.to_world(forge + o, tall * 0.92))
+	for i in tops.size() - 1:
+		var pts := []
+		var radii := []
+		for k in 13:
+			var t := k / 12.0
+			pts.append(tops[i].lerp(tops[i + 1], t) - Vector3(0, sin(t * PI) * 0.9, 0))
+			radii.append(0.05 if k % 2 else 0.085)
+		Models.add(group, Models.tube(pts, radii, 5), chain)
+	var anvil := forge + Vector2.from_angle(PI + PI / 4.0) * 640.0
+	_stand(Flora.anvil(), anvil, PI / 4)
+	Models.add(group, Models.box(1.1, 0.08, 0.2), lava, Arena.to_world(anvil, 1.54), Vector3(0, PI / 4, 0))
 
 
 ## Výtrysk: prstenec kamenů a uprostřed proud temné hmoty.
 func _vent() -> void:
 	var at := Arena.at(Arena.VENT)
-	var stone := Models.mat(Color(0.20, 0.18, 0.26), 0.9)
 	var glow := Models.mat(Color(0.6, 0.3, 1.0), 0.3, 0.0, 2.4)
+	var fangs := [Flora.fang(1), Flora.fang(2), Flora.fang(3)]
 	var ring := Models.pivot(self, "VentRing", Arena.to_world(at))
-	for i in 10:
-		var a := TAU * i / 10.0
-		var o := Vector3(sin(a), 0, cos(a))
-		Models.add(ring, Models.prism(0.05, 0.3, 1.0 + 0.4 * (i % 2), 5), stone, o * 5.6 + Vector3(0, 0.4, 0), Vector3(cos(a) * 0.35, 0, -sin(a) * 0.35))
-		Models.add(ring, Models.prism(0.0, 0.1, 0.4, 5), glow, o * 5.1 + Vector3(0, 0.2, 0))
+	for i in 12:
+		var a := TAU * i / 12.0
+		var o := Vector2(sin(a), cos(a))
+		_stand(fangs[i % 3], at + o * 545.0, a, 0.85 + 0.3 * (i % 2))
+		_stand(_bank[i % 2], at + Vector2(sin(a + 0.26), cos(a + 0.26)) * 575.0, a * 3.0, 0.42)
+		for k in 3:
+			Models.add(ring, Models.prism(0.0, 0.09 - k * 0.015, 0.55 - k * 0.12, 5), glow, Vector3(sin(a + 0.2 + k * 0.05), 0, cos(a + 0.2 + k * 0.05)) * (5.1 + 0.15 * k) + Vector3(0, 0.15, 0), Vector3(cos(a) * 0.4, 0, -sin(a) * 0.4))
 	Models.bake(ring, "vent")
+	_plant_all()
 	_jet = Models.pivot(self, "Jet", Arena.to_world(at))
 	var dark := ShaderMaterial.new()
 	dark.shader = load("res://shaders/dark_sphere.gdshader")

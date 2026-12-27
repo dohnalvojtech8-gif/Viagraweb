@@ -1165,7 +1165,8 @@ func _compare(dir: String) -> void:
 		if h != horn and h != smith:
 			_place(h, Arena.core_point(h.team))
 	var at := Arena.lane_point("mid", 0, Arena.lane_length("mid") * 0.5 - 900.0, 0.0)
-	var spots := {"linie": at, "vez": g.tower(0, "mid", 0).pos + Vector2(250, 100), "dzungle": g.jungle.camps[1]["pos"], "reka": Arena.at(Vector2(0.5, 0.5)) + Vector2(350, 350), "rudy": g.jungle.camps[9]["pos"]}
+	var spots := {"linie": at, "vez": g.tower(0, "mid", 0).pos + Vector2(250, 100), "dzungle": g.jungle.camps[1]["pos"], "reka": Arena.at(Vector2(0.5, 0.5)) + Vector2(350, 350), "rudy": g.jungle.camps[9]["pos"],
+		"zakladna": Arena.core_point(0) + Vector2(420, -420), "brana": Arena.lane_point("mid", 1, Arena.BASE_RADIUS + 150.0, 0.0), "kovarna": Arena.at(Arena.LEKRON) + Vector2(150, 150), "vytrysk": Arena.at(Arena.VENT) + Vector2(250, 330)}
 	for name_: String in spots:
 		if OS.get_environment("ONLY") != "" and not name_ in OS.get_environment("ONLY").split(","):
 			continue

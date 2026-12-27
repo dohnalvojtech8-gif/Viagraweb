@@ -39,29 +39,42 @@ func _initialize() -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/postava.gdshader")
 	mat.set_shader_parameter("team", Color(1.0, 0.25, 0.2))
-	var shots := [["beh", 0.4, -50.0], ["klid", 0.4, 200.0], ["beh", 0.15, 40.0], ["uder1", 0.35, 30.0], ["klid", 0.0, 0.0], ["kouzlo" if a[0] != "bastin" else "uder2", 0.45, -30.0]]
-	var scene: PackedScene = load("res://assets/postavy/%s.glb" % a[0])
-	for i in shots.size():
-		var n: Node3D = scene.instantiate()
-		root3.add_child(n)
-		n.position = Vector3((i % 3 - 1) * 2.6, 0, (i / 3) * 3.4)
-		n.rotation_degrees.y = shots[i][2]
-		for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
-			m.material_override = mat
-		var p: AnimationPlayer = n.find_children("*", "AnimationPlayer", true, false)[0]
-		p.play(shots[i][0])
-		p.seek(shots[i][1], true)
-		p.pause()
+	var names := a[0].split(",")
+	var shots := [["klid", 0.2, 15.0], ["uder1", 0.4, 25.0], ["beh", 0.2, 60.0], ["klid", 0.5, 200.0]]
+	for r in names.size():
+		var scene: PackedScene = load("res://assets/postavy/%s.glb" % names[r])
+		for i in shots.size():
+			var n: Node3D = scene.instantiate()
+			root3.add_child(n)
+			n.position = Vector3((i - 1.5) * 2.2 + (r % 2) * 11.0, 0, 0)
+			n.rotation_degrees.y = shots[i][2]
+			n.visible = false
+			n.set_meta("row", r)
+			n.add_to_group("figures")
+			for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+				m.material_override = mat
+			var p: AnimationPlayer = n.find_children("*", "AnimationPlayer", true, false)[0]
+			p.play(shots[i][0])
+			p.seek(shots[i][1] * p.current_animation_length, true)
+			p.pause()
 	var c := Camera3D.new()
 	root3.add_child(c)
-	c.fov = 30
-	c.look_at_from_position(Vector3(0, 4.4, 11.5), Vector3(0, 0.95, 1.6))
-	for i in 5:
-		await process_frame
-	root.get_texture().get_image().save_png(a[1])
 	c.fov = 17
-	c.look_at_from_position(Vector3(-0.2, 2.3, 9), Vector3(0, 1.35, 3.4))
-	for i in 5:
+	c.current = true
+	for i in 3:
 		await process_frame
-	root.get_texture().get_image().save_png(a[1].replace(".png", "-b.png"))
+	var out: Image
+	for r in names.size():
+		var x := (r % 2) * 11.0
+		c.look_at_from_position(Vector3(x, 3.6, 10.5), Vector3(x, 0.95, 0))
+		for n: Node3D in get_nodes_in_group("figures"):
+			n.visible = n.get_meta("row") == r
+		for i in 4:
+			await process_frame
+		var im := root.get_texture().get_image()
+		im.convert(Image.FORMAT_RGB8)
+		if out == null:
+			out = Image.create(im.get_width(), im.get_height() * names.size(), false, Image.FORMAT_RGB8)
+		out.blit_rect(im, Rect2i(Vector2i.ZERO, im.get_size()), Vector2i(0, r * im.get_height()))
+	out.save_png(a[1])
 	quit()

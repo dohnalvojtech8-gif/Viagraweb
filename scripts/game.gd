@@ -109,7 +109,7 @@ func add_unit(u: Unit) -> void:
 
 func dress(u: Unit) -> void:
 	if u is Hero:
-		HeroModels.dress(u as Hero)
+		KostraPose.dress(u as Hero)
 	elif u is Minion:
 		Models.dress_minion(u as Minion)
 	elif u is Monster:

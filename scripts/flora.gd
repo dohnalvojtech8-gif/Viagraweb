@@ -280,3 +280,161 @@ static func _ring(st: SurfaceTool, rng: RandomNumberGenerator, r: float, y: floa
 	for i in count:
 		var q := TAU * (i + turn) / count
 		_stone_block(st, Transform3D(Basis(Vector3.UP, q), Vector3(sin(q) * r, y, cos(q) * r)), size * Vector3(1, 1, rng.randf_range(0.88, 1.08)), rng.randf_range(0.78, 1.12), color)
+
+
+const WALL := [Color(0.125, 0.135, 0.165), Color(0.17, 0.115, 0.105)]
+const BRASS := Color(0.42, 0.24, 0.06)
+
+
+## Kus hradby 2,3 m široký: řady kvádrů, ochoz a cimbuří.
+static func wall(team: int, seed_: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var stone: Color = WALL[team]
+	_stone_block(st, Transform3D(Basis(), Vector3(0, 0.12, 0)), Vector3(2.45, 0.28, 1.15), 0.8, stone)
+	for row in 5:
+		var x := -1.2 + 0.3 * (row % 2)
+		while x < 1.1:
+			var w := rng.randf_range(0.5, 0.74)
+			if x + w > 0.95:
+				w = 1.2 - x
+			_stone_block(st, Transform3D(Basis(Vector3.UP, rng.randf_range(-0.02, 0.02)), Vector3(x + w * 0.5, 0.43 + row * 0.35, 0)), Vector3(w * 0.98, 0.34, 0.85 - row * 0.03 + rng.randf_range(-0.05, 0.05)), rng.randf_range(0.75, 1.12), stone)
+			x += w
+	_stone_block(st, Transform3D(Basis(), Vector3(0, 2.1, 0)), Vector3(2.42, 0.14, 1.05), 1.1, stone)
+	for i in 3:
+		_stone_block(st, Transform3D(Basis(), Vector3(-0.78 + i * 0.78, 2.38, 0.36)), Vector3(0.46, 0.44, 0.28), rng.randf_range(0.9, 1.15), stone)
+		_stone_block(st, Transform3D(Basis(), Vector3(-0.78 + i * 0.78, 2.38, -0.36)), Vector3(0.46, 0.44, 0.28), rng.randf_range(0.9, 1.15), stone)
+	return st.commit()
+
+
+## Strážní věžička v hradbě, vyšší u bran.
+static func turret(team: int, rows: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = rows
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var stone: Color = WALL[team]
+	_ring(st, rng, 0.98, 0.2, Vector3(0.62, 0.42, 0.6), 10, stone, 0.0)
+	for row in rows:
+		_ring(st, rng, 0.74 - row * 0.012, 0.57 + row * 0.34, Vector3(0.5, 0.33, 0.42), 9, stone, 0.5 * (row % 2))
+	var top := 0.57 + rows * 0.34
+	_ring(st, rng, 0.84, top, Vector3(0.56, 0.14, 0.56), 9, BRASS, 0.0)
+	_ring(st, rng, 0.9, top + 0.2, Vector3(0.64, 0.26, 0.46), 9, stone, 0.5)
+	for i in 6:
+		var q := TAU * i / 6.0
+		_stone_block(st, Transform3D(Basis(Vector3.UP, q), Vector3(sin(q) * 0.95, top + 0.5, cos(q) * 0.95)), Vector3(0.38, 0.38, 0.24), rng.randf_range(0.9, 1.1), stone)
+	_ring(st, rng, 0.42, top + 0.2, Vector3(0.5, 0.14, 0.6), 6, stone, 0.25)
+	return st.commit()
+
+
+## Praporec na žerdi: látka se hýbe ve větru a barví se jako listí.
+static func banner() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_wood(st, [Vector3(0, 0, 0), Vector3(0, 2.9, 0)], [0.05, 0.035], Color(0.07, 0.045, 0.03), 6)
+	_wood(st, [Vector3(-0.42, 2.75, 0), Vector3(0.42, 2.75, 0)], [0.03, 0.03], Color(0.3, 0.18, 0.05), 6)
+	for row in 6:
+		for col in 4:
+			var p := []
+			for c: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+				var u := (col + c.x) / 4.0
+				var v := (row + c.y) / 6.0
+				p.append(Vector3(-0.38 + u * 0.76, 2.72 - v * 1.7 - (0.0 if v < 0.99 else 0.3 * (1.0 - absf(u * 2.0 - 1.0)) - 0.1), 0.05 * sin(u * 5.0 + v * 3.0) + 0.04))
+			for i: int in [0, 1, 2, 0, 2, 3]:
+				var v := (row + (1 if i >= 2 else 0)) / 6.0
+				st.set_normal(Vector3(0.25 * cos(p[i].x * 9.0), 0.15, 1).normalized())
+				st.set_uv(Vector2(1.0, v * 1.6))
+				var mark := row in [2, 3] and col in [1, 2]
+				st.set_color(Color(0.95, 0.8, 0.5) if mark else Color.WHITE * (0.95 if col in [1, 2] else 0.7))
+				st.add_vertex(p[i])
+	return st.commit()
+
+
+## Podstavec jádra: tři stupně, zlaté obruče a šest zahnutých drápů.
+static func core(team: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var stone: Color = WALL[team]
+	for ring: Array in [[2.75, 0.17, 0.34, 26], [2.25, 0.17, 0.4, 22], [2.35, 0.48, 0.32, 22], [1.85, 0.48, 0.36, 18], [1.8, 0.78, 0.34, 16], [1.3, 0.78, 0.36, 12], [0.8, 0.8, 0.34, 8], [1.15, 1.08, 0.3, 11], [0.65, 1.1, 0.3, 7]]:
+		_ring(st, rng, ring[0], ring[1], Vector3(TAU * ring[0] / ring[3] * 0.97, ring[2], 0.62), ring[3], stone, 0.5 * (int(ring[3]) % 4 / 2.0))
+	_ring(st, rng, 2.12, 0.66, Vector3(0.6, 0.1, 0.3), 20, BRASS, 0.0)
+	_ring(st, rng, 1.35, 1.2, Vector3(0.6, 0.1, 0.3), 13, BRASS, 0.0)
+	for i in 6:
+		var q := TAU * i / 6.0
+		var turn := Basis(Vector3.UP, q)
+		var path := [[0.5, 2.35, 0.2, 0.62], [1.15, 2.5, 0.05, 0.56], [1.8, 2.5, -0.12, 0.5], [2.4, 2.36, -0.32, 0.44], [2.95, 2.1, -0.55, 0.37], [3.4, 1.75, -0.8, 0.28], [3.75, 1.38, -1.05, 0.18]]
+		for k: Array in path:
+			_stone_block(st, Transform3D(turn * Basis(Vector3.RIGHT, k[2]), turn * Vector3(0, k[0], k[1])), Vector3(k[3], 0.68, k[3] * 0.95), rng.randf_range(0.85, 1.12), stone)
+		_stone_block(st, Transform3D(turn * Basis(Vector3.RIGHT, -0.2), turn * Vector3(0, 2.1, 2.45)), Vector3(0.56, 0.12, 0.54), 1.1, BRASS)
+	return st.commit()
+
+
+## Lucerna u cesty: patka, sloupek a kovový koš na svítící kámen.
+static func lantern() -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var stone := Color(0.15, 0.15, 0.18)
+	_stone_block(st, Transform3D(Basis(), Vector3(0, 0.13, 0)), Vector3(0.62, 0.26, 0.62), 0.9, stone)
+	for k in 3:
+		_stone_block(st, Transform3D(Basis(Vector3.UP, rng.randf_range(-0.08, 0.08)), Vector3(0, 0.43 + k * 0.33, 0)), Vector3.ONE * (0.36 - k * 0.03) * Vector3(1, 0.92, 1), rng.randf_range(0.85, 1.1), stone)
+	_stone_block(st, Transform3D(Basis(), Vector3(0, 1.3, 0)), Vector3(0.44, 0.1, 0.44), 1.0, BRASS)
+	for i in 4:
+		var q := TAU * (i + 0.5) / 4.0
+		_stone_block(st, Transform3D(Basis(Vector3.UP, q), Vector3(sin(q) * 0.24, 1.58, cos(q) * 0.24)), Vector3(0.05, 0.5, 0.05), 1.0, BRASS)
+	_stone_block(st, Transform3D(Basis(), Vector3(0, 1.87, 0)), Vector3(0.46, 0.08, 0.46), 1.0, BRASS)
+	_stone_block(st, Transform3D(Basis(Vector3.UP, PI / 4), Vector3(0, 1.97, 0)), Vector3(0.24, 0.14, 0.24), 1.1, BRASS)
+	return st.commit()
+
+
+## Sloup Lekronovy kovárny: nakloněné kvádry, řetězové obruče a rozeklaný vrchol.
+static func forge_pillar(tall: float, seed_: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rock_ := Color(0.12, 0.095, 0.09)
+	var rows := int(tall / 0.42)
+	for k in rows:
+		var w := lerpf(1.25, 0.72, float(k) / rows)
+		_stone_block(st, Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.04, 0.04), rng.randf_range(-0.2, 0.2), rng.randf_range(-0.04, 0.04))), Vector3(0, 0.22 + k * 0.42, 0)), Vector3(w, 0.42, w * 0.85), rng.randf_range(0.7, 1.15), rock_)
+		if k % 3 == 2:
+			_stone_block(st, Transform3D(Basis(), Vector3(0, 0.42 + k * 0.42, 0)), Vector3(w + 0.06, 0.1, w * 0.85 + 0.06), 0.8, Color(0.09, 0.08, 0.085))
+	for i in 3:
+		_stone_block(st, Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.35, 0.35), rng.randf() * TAU, rng.randf_range(-0.35, 0.35))), Vector3(rng.randf_range(-0.2, 0.2), rows * 0.42 + 0.3, rng.randf_range(-0.2, 0.2))), Vector3(0.28, 0.95, 0.24), rng.randf_range(0.8, 1.1), rock_)
+	return st.commit()
+
+
+## Kovadlina s kladivem uprostřed Lekronovy výhně.
+static func anvil() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var iron := Color(0.075, 0.07, 0.08)
+	_stone_block(st, Transform3D(Basis(), Vector3(0, 0.3, 0)), Vector3(1.6, 0.6, 1.3), 0.9, Color(0.12, 0.095, 0.09))
+	_stone_block(st, Transform3D(Basis(), Vector3(0, 0.85, 0)), Vector3(0.8, 0.55, 0.6), 1.0, iron)
+	_stone_block(st, Transform3D(Basis(), Vector3(0, 1.3, 0)), Vector3(1.9, 0.4, 0.8), 1.2, iron)
+	_stone_block(st, Transform3D(Basis(Vector3.UP, PI / 4), Vector3(1.0, 1.36, 0)), Vector3(0.55, 0.26, 0.55), 1.2, iron)
+	return st.commit()
+
+
+## Špičatý kámen kolem výtrysku, nakloněný ven.
+static func fang(seed_: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var c := Color(0.13, 0.115, 0.16)
+	var at := Vector3.ZERO
+	var lean := 0.42
+	for k in 5:
+		var w := 0.72 * (1.0 - k * 0.17)
+		var turn := Basis.from_euler(Vector3(lean, rng.randf_range(-0.12, 0.12), 0))
+		_stone_block(st, Transform3D(turn, at + Vector3(0, 0.25, 0)), Vector3(w, 0.62, w * 0.8), rng.randf_range(0.8, 1.15), c)
+		at += turn * Vector3(0, 0.5, 0)
+		lean -= 0.2
+	return st.commit()

@@ -9,7 +9,7 @@ SRC = os.environ.get("ZDROJE", "/home/user/zdroje")
 D = SRC + "/mpfb2/src/mpfb/data/"
 KK = SRC + "/kk/addons/kaykit_character_pack_adventures/Characters/gltf/Barbarian.glb"
 # Druh povrchu, viz shaders/postava.gdshader
-SKIN, CLOTH, LEATHER, METAL, HAIR, GLOW, STONE, TEAM = range(8)
+SKIN, CLOTH, LEATHER, METAL, HAIR, GLOW, STONE, TEAM, LAVA = range(9)
 
 
 def unit(v):
@@ -278,7 +278,9 @@ class Model:
 
     def merge(self):
         o, out = 0, [[] for _ in range(6)]
+        k = len(self.b.bones)
         for v, f, n, w, c, m in self.parts:
+            w = np.pad(w, ((0, 0), (0, k - w.shape[1])))  # kosti přidané později
             for i, x in enumerate((v, f + o, n, w, c, m)):
                 out[i].append(x)
             o += len(v)
@@ -426,7 +428,7 @@ class Moves:
             return out[i]
         return {self.names[i]: go(i) for i in range(len(self.names))}
 
-    def bake(self, b, clip, fps=24, grip=("r", "l"), t0=0.0, t1=None, two=False):
+    def bake(self, b, clip, fps=24, grip=("r", "l"), t0=0.0, t1=None, two=False, arms=None, clasp=()):
         end = t1 or self.length(clip)
         t = np.linspace(t0, end, max(2, int((end - t0) * fps) + 1))
         s = self.sample(clip, t)
@@ -461,14 +463,16 @@ class Moves:
                 G[x] = mix(G["spine_03"], up, 0.12)
             elif x == "zbran":
                 G[x] = s["handslot.r"][0]
+            elif x == "zbran_l":
+                G[x] = s["handslot.l"][0]
             elif x[-1] in "lr" and x.split("_")[0] in ("thumb", "index", "middle", "ring", "pinky"):
                 side = x[-1]
                 p = G[b.parent[x]]
                 # prsty se ohnou kolem osy napříč dlaní
                 ax = unit(b.head["pinky_01_" + side] - b.head["index_01_" + side])
-                bend = (0.95 if side in grip else 0.35) * (1 if side == "r" else -1)
+                bend = (1.0 if side in grip else 0.28) * (-1 if side == "r" else 1)
                 if x.startswith("thumb"):
-                    bend *= 0.45
+                    bend *= -0.45
                 G[x] = p * R.from_rotvec(ax * bend)
             else:
                 G[x] = G.get(b.parent[x], R.from_quat(np.tile([0, 0, 0, 1.0], (k, 1))))
@@ -478,6 +482,14 @@ class Moves:
         hip = (s["hips"][1] - self.rest["hips"][1]) * leg
         if two:
             self.hold(b, G, s, hip)
+        if arms:
+            arms(Arms(b, G, hip, t - t[0], end - t0))
+        else:
+            for side in clasp:
+                self.clasp(b, G, side)
+        for x in b.bones:
+            if b.parent[x] in ("zbran", "zbran_l"):
+                G[x] = G[b.parent[x]]
         rot = {}
         for x in b.bones:
             if x.startswith("plast"):
@@ -491,20 +503,20 @@ class Moves:
         return t - t[0], rot, hip
 
 
+    def clasp(self, b, G, side, weapon=None):
+        """Osa napříč dlaní se srovná s násadou, aby ji prsty objaly."""
+        across = G["hand_" + side].apply(unit(b.head["index_01_" + side] - b.head["pinky_01_" + side]))
+        shaft = G[weapon or ("zbran" if side == "r" else "zbran_l")].apply([0, 1.0, 0])
+        shaft = shaft * np.sign((shaft * across).sum(1))[:, None]
+        fix = R.concatenate([turn(p, q) for p, q in zip(across, shaft)])
+        for x in b.bones:
+            if x[-2:] == "_" + side and x.split("_")[0] in ("hand", "thumb", "index", "middle", "ring", "pinky"):
+                G[x] = fix * G[x]
+
     def hold(self, b, G, s, hip):
         """Levá ruka se natáhne na násadu zbraně, kterou drží pravá."""
-        def clasp(side):
-            # osa napříč dlaní se srovná s násadou, aby ji prsty objaly
-            h = "hand_" + side
-            across = G[h].apply(unit(b.head["index_01_" + side] - b.head["pinky_01_" + side]))
-            shaft = G["zbran"].apply([0, 1.0, 0])
-            shaft = shaft * np.sign((shaft * across).sum(1))[:, None]
-            fix = R.concatenate([turn(p, q) for p, q in zip(across, shaft)])
-            for x in b.bones:
-                if x[-2:] == "_" + side and x.split("_")[0] in ("hand", "thumb", "index", "middle", "ring", "pinky"):
-                    G[x] = fix * G[x]
-        clasp("r")
-        clasp("l")
+        self.clasp(b, G, "r")
+        self.clasp(b, G, "l", "zbran")
         P = {}
         for x in b.bones:
             p = b.parent[x]
@@ -531,6 +543,74 @@ class Moves:
                 q = G[x].as_quat()
                 q[i] = (turn(unit(a), unit(z)) * R.from_quat(q[i])).as_quat()
                 G[x] = R.from_quat(q)
+
+
+def frames(y, z):
+    """Otočení, ve kterém osa y míří podél y a osa z co nejblíž z."""
+    y = unit(np.asarray(y, float))
+    z = np.asarray(z, float)
+    z = unit(z - y * (z * y).sum(-1, keepdims=True))
+    return R.from_matrix(np.stack([np.cross(y, z), y, z], -1))
+
+
+class Arms:
+    """Paže nastavené ručně: ruce sáhnou na dané místo, zbraně míří daným směrem."""
+
+    def __init__(self, b, G, hip, t, length):
+        self.b, self.G, self.hip, self.t, self.p, self.k = b, G, hip, t, t / max(length, 1e-6), len(t)
+        self.place()
+
+    def place(self):
+        b, G, P = self.b, self.G, {}
+        for x in b.bones:
+            p = b.parent[x]
+            P[x] = P[p] + G[p].apply(np.tile(b.head[x] - b.head[p], (self.k, 1))) if p else np.zeros((self.k, 3))
+            if x == "pelvis":
+                P[x] = P[x] + self.hip
+        self.P = P
+
+    def spread(self, v):
+        return np.broadcast_to(np.asarray(v, float), (self.k, 3))
+
+    def pulse(self, at, width):
+        return np.exp(-((self.p - at) / width) ** 2)
+
+    def aim(self, bone, y, z=(0, 1, 0)):
+        self.G[bone] = frames(self.spread(y), self.spread(z))
+
+    def reach(self, side, goal, across=None, elbow=(0.25, -0.6, -0.35)):
+        """Dlaň na místo goal; across je směr, kolem kterého se sevřou prsty."""
+        b, G, P = self.b, self.G, self.P
+        up, lo, ha = "upperarm_" + side, "lowerarm_" + side, "hand_" + side
+        sgn = 1 if side == "l" else -1
+        elbow = unit(np.array(elbow, float) * [sgn, 1, 1])
+        l1 = np.linalg.norm(b.head[lo] - b.head[up])
+        l2 = np.linalg.norm(b.head[ha] - b.head[lo])
+        mid = b.head["middle_01_" + side] * 0.55 + b.head[ha] * 0.45 - b.head[ha] + b.palm(side) * 0.04
+        goal = self.spread(goal)
+        for turn_ in range(3):
+            off = G[ha].apply(np.tile(mid, (self.k, 1)))
+            d = goal - off - P[up]
+            L = np.minimum(np.linalg.norm(d, axis=1, keepdims=True), (l1 + l2) * 0.99)
+            L = np.maximum(L, abs(l1 - l2) + 0.02)
+            u = unit(d)
+            bend = unit(elbow - u * (u @ elbow)[:, None])
+            c = np.clip((l1 * l1 + L * L - l2 * l2) / (2 * l1 * L), -1, 1)
+            e = P[up] + u * l1 * c + bend * l1 * np.sqrt(1 - c * c)
+            h = P[up] + u * L
+            G[up] = R.concatenate([turn(unit(b.head[lo] - b.head[up]), unit(q)) for q in e - P[up]])
+            G[lo] = R.concatenate([turn(unit(b.head[ha] - b.head[lo]), unit(q)) for q in h - e])
+            old = G[ha]
+            new = G[lo]
+            if across is not None:
+                a0 = unit(b.head["index_01_" + side] - b.head["pinky_01_" + side])
+                now = new.apply(np.tile(a0, (self.k, 1)))
+                new = R.concatenate([turn(p, q) for p, q in zip(now, unit(self.spread(across)))]) * new
+            fix = new * old.inv()
+            for x in b.bones:
+                if x[-2:] == "_" + side and x.split("_")[0] in ("hand", "thumb", "index", "middle", "ring", "pinky"):
+                    G[x] = fix * G[x]
+        self.place()
 
 
 def extra_twist(side):
