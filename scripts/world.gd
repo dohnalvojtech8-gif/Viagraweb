@@ -313,7 +313,7 @@ func _walls() -> void:
 			var turn := -a + PI / 2
 			if open[(i + 1) % COUNT] or open[(i + COUNT - 1) % COUNT]:
 				_stand(gate, at, turn)
-				_stand(banner, at, PI / 4, 1.15, cloth, 3.6)
+				_stand(banner, at, 0.0, 1.15, cloth, 3.6)
 			elif i % 6 == 0:
 				_stand(small, at, turn)
 			else:
@@ -323,7 +323,7 @@ func _walls() -> void:
 			var a := TAU * (i + 0.5) / 8.0
 			var at := c + Vector2.from_angle(a) * 1240.0
 			if Arena.distances(at).x > 40.0:
-				_stand(banner, at, PI / 4, 1.0, cloth)
+				_stand(banner, at, 0.0, 1.0, cloth)
 
 
 ## Lekronova kovárna: sloupy v půlkruhu, žhavé praskliny, řetězy a kovadlina.
@@ -366,7 +366,7 @@ func _vent() -> void:
 	for i in 12:
 		var a := TAU * i / 12.0
 		var o := Vector2(sin(a), cos(a))
-		_stand(fangs[i % 3], at + o * 545.0, a, 0.85 + 0.3 * (i % 2))
+		_stand(fangs[i % 3], at + o * 545.0, a, 1.0 + 0.35 * (i % 2))
 		_stand(_bank[i % 2], at + Vector2(sin(a + 0.26), cos(a + 0.26)) * 575.0, a * 3.0, 0.42)
 		for k in 3:
 			Models.add(ring, Models.prism(0.0, 0.09 - k * 0.015, 0.55 - k * 0.12, 5), glow, Vector3(sin(a + 0.2 + k * 0.05), 0, cos(a + 0.2 + k * 0.05)) * (5.1 + 0.15 * k) + Vector3(0, 0.15, 0), Vector3(cos(a) * 0.4, 0, -sin(a) * 0.4))

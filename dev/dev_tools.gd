@@ -1145,6 +1145,9 @@ func _compare(dir: String) -> void:
 	main.open()
 	main.who.slots[2]["hero"] = "dark-horn"
 	main.who.slots[5]["hero"] = "bastin"
+	var cast := OS.get_environment("CAST").split(",", false)   # deset hrdinů pro týmový souboj
+	for i in cast.size():
+		main.who.slots[i]["hero"] = cast[i]
 	main.build()
 	main.start()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -1159,14 +1162,14 @@ func _compare(dir: String) -> void:
 	var horn := g.hero_of(0, "Midlaner")
 	var smith: Hero
 	for h in g.heroes:
-		if h.hero_id == "bastin":
+		if h.team == 1 and (h.hero_id == "bastin" or smith == null):
 			smith = h
 	for h in g.heroes:
 		if h != horn and h != smith:
 			_place(h, Arena.core_point(h.team))
 	var at := Arena.lane_point("mid", 0, Arena.lane_length("mid") * 0.5 - 900.0, 0.0)
 	var spots := {"linie": at, "vez": g.tower(0, "mid", 0).pos + Vector2(250, 100), "dzungle": g.jungle.camps[1]["pos"], "reka": Arena.at(Vector2(0.5, 0.5)) + Vector2(350, 350), "rudy": g.jungle.camps[9]["pos"],
-		"zakladna": Arena.core_point(0) + Vector2(420, -420), "brana": Arena.lane_point("mid", 1, Arena.BASE_RADIUS + 150.0, 0.0), "kovarna": Arena.at(Arena.LEKRON) + Vector2(150, 150), "vytrysk": Arena.at(Arena.VENT) + Vector2(250, 330)}
+		"tymak": Arena.lane_point("mid", 0, Arena.lane_length("mid") * 0.5 - 820.0, 0.0), "zakladna": Arena.core_point(0) + Vector2(420, -420), "hradba": Arena.core_point(0) + Vector2(Arena.BASE_RADIUS - 250.0, 0).rotated(-0.36), "brana": Arena.lane_point("mid", 1, Arena.BASE_RADIUS + 150.0, 0.0), "kovarna": Arena.at(Arena.LEKRON) + Vector2(150, 150), "vytrysk": Arena.at(Arena.VENT) + Vector2(250, 330)}
 	for name_: String in spots:
 		if OS.get_environment("ONLY") != "" and not name_ in OS.get_environment("ONLY").split(","):
 			continue
@@ -1183,13 +1186,35 @@ func _compare(dir: String) -> void:
 			for h: Hero in [horn, smith]:
 				h.prev_pos = h.pos
 				h.pose.animate(1.0 / 60.0)
+		if name_ == "tymak":
+			_teamfight(g, p)
 		g.look()
-		main.camera.distance = 13.0 if name_ == "linie" else 17.0
+		main.camera.distance = 15.0 if name_ == "tymak" else 13.0 if name_ == "linie" else 17.0
 		main.camera._want = main.camera.distance
 		_look(p + Vector2(0, 40))
 		await _snap(dir, name_)
 	print("Kreslení: volání %d, trojúhelníky %d" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
 	get_tree().quit()
+
+
+## Rozestaví všech deset hrdinů do souboje, každého s jiným zbytkem životů.
+func _teamfight(g: Game, p: Vector2) -> void:
+	var spots := [Vector2(-60, -190), Vector2(-420, -120), Vector2(-250, 60), Vector2(-480, 130), Vector2(-130, 250), Vector2(150, -230), Vector2(400, -170), Vector2(290, 20), Vector2(90, 60), Vector2(330, 230)]
+	var life := [0.62, 0.21, 0.88, 1.0, 0.04, 0.55, 0.9, 0.34, 0.12, 0.72]
+	for i in g.heroes.size():
+		var h := g.heroes[i]
+		_place(h, p + spots[i])
+		h.facing = Vector2(1.0 if h.team == 0 else -1.0, 0.25 if i % 2 else -0.2).normalized()
+		h.model.rotation.y = atan2(-h.facing.x, -h.facing.y)
+		h.level = 9
+		h.hp = h.max_hp * life[i]
+		h.windup_left = 0.0
+		for k in 20:
+			h.prev_pos = h.pos
+			if i % 3 != 0:
+				h.windup_left = 0.3 - k * 0.013
+			h.pose.animate(1.0 / 60.0)
+	main.player.show_me()
 
 
 ## Krátká ukázka souboje dvou hrdinů a minionů na střední linii.

@@ -6,6 +6,12 @@ const GOLD := Color(0.85, 0.68, 0.36)
 const PANEL := Color(0.035, 0.03, 0.07, 0.88)
 const SLOT := 84.0
 const ITEM := 50.0
+const MINE := Color(0.1, 0.95, 0.12)      ## moje postava
+const FRIEND := Color(0.08, 0.5, 1.0)     ## spoluhráči
+const FOE := Color(1.0, 0.07, 0.04)       ## soupeři
+const WILD := Color(1.0, 0.68, 0.12)      ## džungle
+const LOW := Color(1.0, 0.5, 0.0)         ## můj tým pod 25 % životů
+const DYING := Color(0.85, 0.0, 0.42)     ## můj tým pod 5 % životů, jiná červená než soupeř
 const SPECIAL := ["First blood", "Double kill", "Triple kill", "Quadra kill", "Penta kill"]
 var game: Game
 var hero: Hero
@@ -162,7 +168,7 @@ func _draw_bars() -> void:
 		var p := camera.unproject_position(head)
 		if p.x < -120 or p.y < -40 or p.x > size.x + 120 or p.y > size.y + 40:
 			continue
-		var color: Color = [Color(0.3, 0.68, 1.0), Color(0.95, 0.27, 0.22), Color(0.92, 0.72, 0.3)][u.team]
+		var color := WILD if u.team > 1 else (FRIEND if u.team == hero.team else FOE)
 		var id := u.get_instance_id()
 		var shown: float = lerpf(_shown_hp.get(id, u.hp), u.hp, 0.12)
 		_shown_hp[id] = shown
@@ -170,24 +176,33 @@ func _draw_bars() -> void:
 			Unit.Kind.MINION:
 				_bar(p, 62, 7, u, color, shown)
 			Unit.Kind.HERO:
-				if u == hero:
-					color = Color(0.32, 0.85, 0.42)
-				_bar(p, 128, 15, u, color, shown, 100.0)
 				var h := u as Hero
-				var box := Rect2(p.x - 64 - 27, p.y - 5, 25, 24)
-				draw_rect(box, Color(0.04, 0.03, 0.08, 0.95))
-				draw_rect(box, GOLD, false, 1.5)
+				var me := h == hero
+				if h.team == hero.team:
+					color = _health_color(h, MINE if me else FRIEND)
+				var w := 150.0 if me else 128.0
+				var tall := 18.0 if me else 15.0
+				_bar(p, w, tall, u, color, shown, 100.0, GOLD if me else Color.BLACK)
+				var box := Rect2(p.x - w * 0.5 - 30, p.y - 5, 25, tall + 10)
+				draw_rect(box.grow(2.0), Color.BLACK)
+				draw_rect(box, Color(0.04, 0.03, 0.08))
+				draw_rect(box, GOLD if me else color, false, 2.0)
 				_label(str(h.level), box.get_center() + Vector2(0, 6), 16, Color.WHITE)
+				if me:
+					# Šipka nad mojí postavou
+					var tip := p + Vector2(0, -26 + sin(game.time * 4.0) * 3.0)
+					draw_colored_polygon(PackedVector2Array([tip + Vector2(-13, -15), tip + Vector2(13, -15), tip + Vector2(0, 3)]), Color.BLACK)
+					draw_colored_polygon(PackedVector2Array([tip + Vector2(-9, -13), tip + Vector2(9, -13), tip + Vector2(0, -1)]), MINE)
 				var state := _state_of(h)
 				if state != "":
-					_label(state, p + Vector2(0, -8), 17, Color(1.0, 0.85, 0.4))
+					_label(state, p + Vector2(0, -8 if not me else -46), 17, Color(1.0, 0.85, 0.4))
 				else:
-					_label("Ty" if h == hero else (h.player_name if h.player_name != "" else h.hero_name), p + Vector2(0, -7), 14, Color(1, 1, 1, 0.8))
+					_label("" if me else (h.player_name if h.player_name != "" else h.hero_name), p + Vector2(0, -7), 14, Color(1, 1, 1, 0.8))
 				var dot := 0
 				for b: Array in [[h.blue_left, Color(0.35, 0.65, 1.0)], [h.red_left, Color(1.0, 0.35, 0.3)]]:
 					if b[0] > 0.0:
-						draw_circle(p + Vector2(74 + dot * 14, 8), 6.0, Color(0, 0, 0, 0.8))
-						draw_circle(p + Vector2(74 + dot * 14, 8), 4.5, b[1])
+						draw_circle(p + Vector2(w * 0.5 + 12 + dot * 14, 8), 6.0, Color(0, 0, 0, 0.8))
+						draw_circle(p + Vector2(w * 0.5 + 12 + dot * 14, 8), 4.5, b[1])
 						dot += 1
 			Unit.Kind.MONSTER:
 				var m := u as Monster
@@ -233,13 +248,25 @@ func _state_of(h: Hero) -> String:
 	return ""
 
 
-func _bar(p: Vector2, w: float, h: float, u: Unit, color: Color, shown: float, notch := 0.0) -> void:
+## Barva životů mého týmu: pod čtvrtinou oranžová, pod 5 % bliká jiná červená.
+func _health_color(h: Hero, full: Color) -> Color:
+	var part := h.hp / h.max_hp
+	if part < 0.05:
+		return DYING.lerp(Color(1.0, 0.55, 0.8), 0.35 + 0.35 * sin(game.time * 14.0))
+	return LOW if part < 0.25 else full
+
+
+func _bar(p: Vector2, w: float, h: float, u: Unit, color: Color, shown: float, notch := 0.0, frame := Color.BLACK) -> void:
 	var r := Rect2(p.x - w * 0.5, p.y, w, h)
-	draw_rect(r.grow(2.0), Color(0.02, 0.02, 0.04, 0.9))
+	if frame != Color.BLACK:
+		draw_rect(r.grow(6.0), Color.BLACK)
+		draw_rect(r.grow(4.5), frame)
+	draw_rect(r.grow(3.0 if h > 8.0 else 2.0), Color.BLACK)
+	draw_rect(r, Color(0.09, 0.09, 0.12))
 	draw_rect(Rect2(r.position, Vector2(w * clampf(shown / u.max_hp, 0, 1), h)), Color(1, 0.95, 0.85, 0.75))
 	var fill := Rect2(r.position, Vector2(w * clampf(u.hp / u.max_hp, 0, 1), h))
 	draw_rect(fill, color)
-	draw_rect(Rect2(fill.position, Vector2(fill.size.x, h * 0.4)), Color(1, 1, 1, 0.16))
+	draw_rect(Rect2(fill.position, Vector2(fill.size.x, h * 0.4)), Color(1, 1, 1, 0.2))
 	var guard := u.shield()
 	if guard > 0.0:
 		var sw := minf(w, w * guard / u.max_hp)
@@ -361,7 +388,7 @@ func _draw_panel() -> void:
 	var bar := Rect2(b.x - 210, b.y - 42, 372, 28)
 	draw_rect(bar, Color(0.05, 0.08, 0.06))
 	var full := bar.size.x * hero.hp / hero.max_hp
-	draw_rect(Rect2(bar.position, Vector2(full, bar.size.y)), Color(0.18, 0.62, 0.3))
+	draw_rect(Rect2(bar.position, Vector2(full, bar.size.y)), _health_color(hero, Color(0.07, 0.68, 0.1)))
 	draw_rect(Rect2(bar.position, Vector2(full, 11)), Color(1, 1, 1, 0.14))
 	var guard := hero.shield()
 	if guard > 0.0:

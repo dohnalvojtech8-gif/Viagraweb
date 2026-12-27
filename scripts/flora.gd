@@ -432,7 +432,7 @@ static func fang(seed_: int) -> ArrayMesh:
 	var at := Vector3.ZERO
 	var lean := 0.42
 	for k in 5:
-		var w := 0.72 * (1.0 - k * 0.17)
+		var w := 0.95 * (1.0 - k * 0.19)
 		var turn := Basis.from_euler(Vector3(lean, rng.randf_range(-0.12, 0.12), 0))
 		_stone_block(st, Transform3D(turn, at + Vector3(0, 0.25, 0)), Vector3(w, 0.62, w * 0.8), rng.randf_range(0.8, 1.15), c)
 		at += turn * Vector3(0, 0.5, 0)

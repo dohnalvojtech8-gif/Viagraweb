@@ -28,6 +28,7 @@ var _strip: MeshInstance3D
 var _fan: MeshInstance3D
 var _fan_for := ""
 var _hover_ring: MeshInstance3D
+var _my_ring: MeshInstance3D
 var _tower_ring: MeshInstance3D
 
 
@@ -48,6 +49,8 @@ func _ready() -> void:
 	_reach.material_override.set_shader_parameter("thickness", 0.008)
 	_strip = _make(1, Color(1.0, 0.45, 0.5), 0.14)
 	_fan = _make_fan()
+	_my_ring = _make(0, Color(0.35, 1.0, 0.3, 0.85), 0.05)
+	_my_ring.material_override.set_shader_parameter("thickness", 0.09)
 	_hover_ring = _make(0, Color(1.0, 0.3, 0.25), 0.12)
 	_hover_ring.material_override.set_shader_parameter("thickness", 0.12)
 	_tower_ring = _make(0, Color(1.0, 0.25, 0.2, 0.75), 0.03)
@@ -215,9 +218,17 @@ func _process(delta: float) -> void:
 			_order(false)
 	else:
 		_hold_time = -0.15
+	show_me()
 	_show_hover()
 	_show_aim()
 	_show_tower_range()
+
+
+## Zelený kruh pod vlastním hrdinou, aby se v týmovém souboji neztratil.
+func show_me() -> void:
+	_my_ring.visible = hero.alive and not hero.untargetable
+	_my_ring.position = hero.visual_position() + Vector3(0, 0.05, 0)
+	_my_ring.scale = Vector3.ONE * (hero.radius * 0.01 + 0.35)
 
 
 func _show_hover() -> void:
