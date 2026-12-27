@@ -284,6 +284,7 @@ ALL = {"gromar": gromar, "brenna": brenna, "kiril": kiril, "taron": taron, "murg
 
 if __name__ == "__main__":
     import hrdinove2
-    ALL.update(hrdinove2.ALL)
+    from rosnar import rosnar
+    ALL.update(hrdinove2.ALL, rosnar=rosnar)
     for n in sys.argv[2:] or ALL:
         ALL[n](f"{sys.argv[1]}/{n}.glb")
