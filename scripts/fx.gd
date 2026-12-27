@@ -15,7 +15,7 @@ var _plane := PlaneMesh.new()
 func warm_up(at: Vector2) -> void:
 	var c := game.heroes[0]
 	for kind: String in ["red_bolt", "blue_field", "eclipse", "spear", "geyser", "depth", "dusk", "sunfall", "quake", "stone_wall", "light_wall",
-			"lava", "chain", "shell", "cannon", "bullet", "storm", "arrow", "seed", "trap", "rain", "curse", "pearl", "coin", "orb"]:
+			"lava", "chain", "shell", "cannon", "bullet", "storm", "arrow", "seed", "trap", "rain", "curse", "pearl", "coin", "orb", "vine", "thorns", "stub", "flower", "seedling"]:
 		var n := spell_node({"kind": kind, "color": VIOLET, "radius": 200.0, "time": 1.0, "team": 0}, {"at": at, "dir": Vector2.RIGHT, "life": 1.0}, c)
 		get_tree().create_timer(1.5).timeout.connect(n.queue_free)
 	eclipse_burst(at, 200.0)
@@ -331,6 +331,39 @@ func spell_node(look: Dictionary, motion: Dictionary, caster: Unit) -> Node3D:
 		n.rotation.y = atan2(-d.x, -d.y)
 	var height := 1.1
 	match kind:
+		"vine":
+			_vine(n, color, 1.0)
+			_part(n, Models.tube([Vector3(0, 0, -0.75), Vector3(0, 0.05, -0.3), Vector3(0, 0, 0.1)], [0.0, 0.16, 0.12], 7), Models.mat(Color(0.05, 0.02, 0.08), 0.35))
+			_light(n, color, 4.5, 3.5, 0.0)
+			# Roste od ruky: ocas se natahuje stejně rychle, jak letí hrot.
+			var stem: Node3D = n.get_node("Vine")
+			stem.scale.z = 0.05
+			stem.create_tween().tween_property(stem, "scale:z", motion["reach"] * 0.01, motion["reach"] / motion["speed"])
+		"vine_bond", "root_bond":
+			_vine(n, color, 1.0, kind == "root_bond")
+		"thorns":
+			height = 0.0
+			_thorns(n, radius, color, motion.get("life", 3.0))
+		"stub":
+			height = 0.0
+			for i in 7:
+				var o := Vector3(sin(i * 2.4), 0, cos(i * 2.4)) * radius * sqrt((i + 0.5) / 7.0) * 0.9
+				_part(n, Models.tube([o, o + Vector3(0.06, 0.2, 0), o + Vector3(0.18, 0.3, 0.08)], [0.07, 0.05, 0.0], 5), Models.mat(Color(0.24, 0.15, 0.09), 0.9))
+				_part(n, Models.sphere(0.06), Models.mat(Color(1.0, 0.2, 0.3), 0.4, 0.0, 2.0), o + Vector3(0.18, 0.32, 0.08))
+		"flower":
+			height = 0.0
+			_flower(n, color, motion.get("life", 2.0))
+		"seedling":
+			height = 0.0
+			var ground := marker(0, color, 1.5)
+			ground.scale = Vector3.ONE * radius
+			ground.material_override.set_shader_parameter("fill", 0.12)
+			n.add_child(ground)
+			_part(n, Models.sphere(0.24, 0.8), Models.mat(Color(0.32, 0.18, 0.08), 0.7), Vector3(0, 0.16, 0))
+			_part(n, Models.tube([Vector3(0, 0.3, 0), Vector3(0.05, 0.6, 0), Vector3(0, 0.85, 0.05)], [0.045, 0.035, 0.02], 6), Models.mat(Color(0.3, 0.6, 0.2), 0.7))
+			for side: float in [-1.0, 1.0]:
+				_part(n, Models.tube([Vector3(0, 0.75, 0), Vector3(0.17 * side, 0.95, 0), Vector3(0.4 * side, 0.92, 0)], [0.02, 0.1, 0.0], 6), Models.mat(Color(0.4, 0.85, 0.25), 0.6, 0.0, 0.5))
+			_light(n, color, 4.0, 2.0, 0.8)
 		"spear", "arrow", "shell", "bullet", "chain", "curse", "pearl", "cannon":
 			_projectile(n, kind, color)
 		"quake":
@@ -411,6 +444,102 @@ func spell_node(look: Dictionary, motion: Dictionary, caster: Unit) -> Node3D:
 			n.set_meta("owner_only", caster.team)
 	_hold(n, Arena.to_world(at, height))
 	return n
+
+
+## Zkroucený úponek dlouhý jeden metr podél osy z, délku dostane měřítkem.
+func _vine(n: Node3D, color: Color, size: float, wood := false) -> void:
+	var stem := Models.pivot(n, "Vine")
+	var skin := Models.mat(Color(0.2, 0.12, 0.07) if wood else Color(0.045, 0.02, 0.07), 0.5)
+	for s in 3:
+		var pts: Array[Vector3] = []
+		var radii: Array[float] = []
+		for i in 25:
+			var t := i / 24.0
+			var a := t * 13.0 + s * TAU / 3.0
+			pts.append(Vector3(sin(a), cos(a), 0) * 0.13 * size * (0.55 + 0.45 * sin(t * PI)) + Vector3(0, 0, t))
+			radii.append(0.075 * size)
+		_part(stem, Models.tube(pts, radii, 6), skin)
+	_part(stem, Models.tube([Vector3.ZERO, Vector3(0, 0, 0.5), Vector3(0, 0, 1)], [0.2 * size, 0.34 * size, 0.2 * size], 9), _glow(color, 0.3, 1.3))
+
+
+## Natáhne pouto mezi dvě místa.
+func stretch(n: Node3D, from: Vector3, to: Vector3) -> void:
+	from.y += 1.1
+	to.y += 1.1
+	n.position = from
+	if from.distance_to(to) > 0.05:
+		n.basis = Basis.looking_at(from - to)
+		n.scale = Vector3(1, 1, from.distance_to(to))
+
+
+func _thorns(n: Node3D, radius: float, color: Color, time: float) -> void:
+	var ground := marker(0, color, 1.6)
+	ground.scale = Vector3.ONE * radius
+	ground.material_override.set_shader_parameter("fill", 0.14)
+	n.add_child(ground)
+	var bark := Models.mat(Color(0.27, 0.15, 0.09), 0.85)
+	var tip := Models.mat(Color(0.62, 0.38, 0.27), 0.5)
+	for i in 26:
+		var o := Vector3(sin(i * 2.4), 0, cos(i * 2.4)) * radius * sqrt((i + 1.0) / 26.0) * 0.95
+		var tall := 0.9 + 0.8 * fposmod(i * 0.618, 1.0)
+		var lean := Vector3(sin(i * 1.7), 0, cos(i * 1.7)) * 0.4
+		var spike := Models.pivot(n, "T%d" % i, o + Vector3(0, -tall - 0.3, 0))
+		_part(spike, Models.tube([Vector3(0, -0.2, 0), lean * 0.25 + Vector3(0, tall * 0.45, 0), lean + Vector3(0, tall, 0)], [0.17, 0.11, 0.0], 6), bark)
+		_part(spike, Models.tube([lean * 0.62 + Vector3(0, tall * 0.7, 0), lean * 1.02 + Vector3(0, tall * 1.02, 0)], [0.075, 0.0], 6), tip)
+		_part(spike, Models.tube([lean * 0.3 + Vector3(0, tall * 0.4, 0), lean * -0.5 + Vector3(0, tall * 0.62, 0)], [0.06, 0.0], 5), tip)
+		var t := spike.create_tween()
+		t.tween_property(spike, "position:y", 0.0, 0.16).set_delay(o.length() * 0.03).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+		t.tween_interval(maxf(0.1, time - 0.5))
+		t.tween_property(spike, "position:y", -tall - 0.3, 0.3)
+
+
+## Obří květ s tlamou: vyrazí ze země, rozevře se a zase uvadne.
+func _flower(n: Node3D, color: Color, time: float) -> void:
+	var stem := Models.mat(Color(0.2, 0.26, 0.1), 0.8)
+	var petal := Models.mat(Color(0.6, 0.03, 0.07), 0.55, 0.0, 0.25)
+	var bloom := Models.pivot(n, "Bloom")
+	for i in 3:
+		var a := TAU * i / 3.0
+		_part(bloom, Models.tube([Vector3(sin(a), -0.05, cos(a)) * 0.6, Vector3(sin(a + 1.2) * 0.16, 0.8, cos(a + 1.2) * 0.16), Vector3(0, 1.7, 0)], [0.17, 0.12, 0.09], 7), stem)
+	for i in 7:
+		var arm := Models.pivot(bloom, "Petal%d" % i, Vector3(0, 1.7, 0))
+		arm.rotation = Vector3(-0.1, TAU * i / 7.0, 0)
+		var leaf := _part(arm, Models.tube([Vector3(0, 0, 0), Vector3(0, 0.45, 0.35), Vector3(0, 0.75, 0.95), Vector3(0, 0.6, 1.5)], [0.12, 0.42, 0.36, 0.0], 8), petal)
+		leaf.scale.y = 0.8
+		arm.create_tween().tween_property(arm, "rotation:x", 0.45, 0.35).set_delay(0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var maw := ShaderMaterial.new()
+	maw.shader = load("res://shaders/dark_sphere.gdshader")
+	_part(bloom, Models.sphere(0.4), maw, Vector3(0, 2.0, 0))
+	for i in 10:
+		var o := Vector3(sin(TAU * i / 10.0), 0, cos(TAU * i / 10.0))
+		_part(bloom, Models.tube([o * 0.42 + Vector3(0, 2.1, 0), o * 0.3 + Vector3(0, 2.55, 0)], [0.07, 0.0], 5), Models.mat(Color(0.9, 0.82, 0.65), 0.5))
+	_light(n, color, 7.0, 4.0, 2.2)
+	bloom.scale = Vector3.ONE * 0.05
+	var t := bloom.create_tween()
+	t.tween_property(bloom, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t.tween_interval(maxf(0.1, time - 0.65))
+	t.tween_property(bloom, "scale", Vector3.ONE * 0.05, 0.3)
+
+
+## Květ vyšlehne úponkem po soupeři.
+func lash(from: Vector2, u: Unit, color: Color) -> void:
+	if shown(from) or shown(u.pos):
+		var n := Node3D.new()
+		_vine(n, color, 1.3)
+		_hold(n, Arena.to_world(from, 0.0))
+		var t := n.create_tween()
+		t.tween_method(func(k: float) -> void:
+			if is_instance_valid(u):
+				var start := Arena.to_world(from, 1.0)
+				stretch(n, start, start.lerp(u.visual_position(), k)), 0.02, 1.0, 0.12)
+		t.tween_interval(0.35)
+		t.tween_callback(n.queue_free)
+	roots(u.pos, 110.0, color)
+
+
+func bloom(at: Vector2, color: Color) -> void:
+	wave(at, 220.0, color, 0.7, 2.2)
+	burst(Arena.to_world(at, 0.5), color, 34, 5.0, 0.09, 0.9)
 
 
 func _projectile(n: Node3D, kind: String, color: Color) -> void:

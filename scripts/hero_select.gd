@@ -1,6 +1,6 @@
 class_name HeroSelect
 extends Control
-## Příprava zápasu: vlevo můj tým, vpravo soupeři, uprostřed výběr z patnácti hrdinů.
+## Příprava zápasu: vlevo můj tým, vpravo soupeři, uprostřed výběr ze šestnácti hrdinů.
 ## Na každém z deseti míst může být člověk, počítač, nebo nikdo.
 
 signal confirmed
@@ -264,11 +264,14 @@ func _draw_extras(r: Rect2) -> void:
 
 func _draw_grid(r: Rect2) -> void:
 	var w := r.size.x / 5.0
+	var rows := 0
+	for role: String in Hero.ROLES:
+		rows = maxi(rows, HeroData.BY_ROLE[role].size())
 	for col in 5:
 		var role: String = Hero.ROLES[col]
 		_text(role, Vector2(r.position.x + (col + 0.5) * w, r.position.y + 22), 18, Color(1.0, 0.88, 0.62), 0)
-		var side := minf(92.0, (r.size.y - 50.0) / 3.0 - 12.0)
-		for row in 3:
+		var side := minf(92.0, (r.size.y - 50.0) / rows - 12.0)
+		for row in HeroData.BY_ROLE[role].size():
 			var id: String = HeroData.BY_ROLE[role][row]
 			var cell := Rect2(r.position.x + col * w + 6, r.position.y + 36 + row * (side + 12.0), w - 12, side + 4)
 			var chosen: bool = mine()["hero"] == id

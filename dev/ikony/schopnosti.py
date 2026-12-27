@@ -73,6 +73,10 @@ ICON = {
     "shieldbash": f'<g transform="translate(-12 0)">{f(SHIELD)}</g>' + l("M78 30 L92 22 M82 48 H96 M78 66 L92 74", 6),
     "sunburst": c(50, 50, 18) + "".join(f(f"M{pol(50, 50, 24, a - .16)} L{pol(50, 50, 45, a)} L{pol(50, 50, 24, a + .16)}Z") for a in [math.tau * i / 10 for i in range(10)]),
     "pearl": c(54, 46, 30) + c(50, 50, 24, True) + c(64, 34, 7) + l("M10 84 L26 70 M22 92 L36 80", 5),
+    "vine": l("M8 88 C30 92 44 78 40 60 C36 42 52 34 62 40 C74 48 64 62 54 56", 8) + l("M40 60 C52 70 74 66 90 40", 6) + f("M90 40 L94 18 L76 34Z M24 88 L22 72 L34 82Z M42 50 L28 44 L40 38Z M70 60 L82 70 L80 54Z"),
+    "thorns": f("M50 6 L60 90 H40Z M24 26 L42 90 H22Z M76 26 L78 90 H58Z M6 52 L22 90 H8Z M94 52 L92 90 H78Z") + l("M6 92 H94", 6),
+    "bond": c(20, 26, 13) + c(80, 26, 13) + f("M8 74 C8 46 32 46 32 74Z M68 74 C68 46 92 46 92 74Z") + l("M30 58 C40 74 44 42 50 58 C56 74 60 42 70 58 M30 66 C40 50 44 82 50 66 C56 50 60 82 70 66", 5),
+    "bloom": "".join(f'<g transform="rotate({r} 50 48)">{f("M50 4 C66 18 64 34 50 44 C36 34 34 18 50 4Z")}</g>' for r in range(0, 360, 60)) + c(50, 48, 17, True) + f("M38 44 L48 48 L40 52Z M62 44 L52 48 L60 52Z M42 57 L46 53 L50 58 L54 53 L58 57 L50 62Z") + l("M50 76 V96", 6),
     "swap": f("M14 38 H62 V22 L90 45 L62 60 V50 H14Z M86 66 H38 V56 L10 74 L38 94 V80 H86Z"),
 }
 
@@ -90,7 +94,7 @@ def main():
         m = re.search(r'"icon": "(\w+)", "color": Color\(([\d., ]+)\)', line)
         if m:
             jobs.append((f"{hero}-{slot}", m.group(1), [round(float(v) * 255) for v in m.group(2).split(",")]))
-    assert len(jobs) == 60, len(jobs)
+    assert len(jobs) == 64, len(jobs)
     for line in open(os.path.join(ROOT, "scripts/extras.gd"), encoding="utf8"):
         m = re.match(r'\t"(\w+)": \{"name".*"color": Color\(([\d., ]+)\), "icon": "(\w+)"', line)
         if m:
@@ -109,7 +113,7 @@ def main():
         with open(page, "w", encoding="utf8") as file:
             file.write(f'<!DOCTYPE html><meta charset="utf8"><body style="margin:0;background:#000">{cells}</body>')
         subprocess.run([os.environ.get("CHROMIUM", "/opt/pw-browsers/chromium"), "--headless", "--no-sandbox", "--hide-scrollbars",
-                        "--window-size=1280,900", f"--screenshot={shot}", "file://" + page], check=True, capture_output=True)
+                        "--window-size=1280,1040", f"--screenshot={shot}", "file://" + page], check=True, capture_output=True)
         sheet = Image.open(shot).convert("RGB")
     out = os.path.join(ROOT, "assets/schopnosti")
     os.makedirs(out, exist_ok=True)

@@ -28,6 +28,11 @@ func slot_for(use: String) -> String:
 
 
 func cast(slot: String, at: Vector2) -> bool:
+	if hero.hero_id == "rosnar" and slot == "Q" and hero.recast("Q"):
+		# Přitáhnout se vyplatí jen za hrdinou a tam, kde to bot ustojí.
+		var held: Unit = hero.kit.holding()
+		if not held is Hero or bot.retreating or not bot.safe_at(held.pos):
+			return false
 	return hero.order_cast(slot, at)
 
 
@@ -187,7 +192,7 @@ func escape(foe: Hero, home: Vector2) -> bool:
 					return true
 			"hit":
 				var k := hero.skill(s)
-				if (k.has("stun") or k.has("air") or k.has("slow")) and reaches(s, foe) and cast(s, aim_at(foe, s)):
+				if (k.has("stun") or k.has("root") or k.has("air") or k.has("slow")) and reaches(s, foe) and cast(s, aim_at(foe, s)):
 					return true
 	return false
 

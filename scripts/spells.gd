@@ -15,6 +15,10 @@ var look := {}
 static func rebuild(c: Unit, l: Dictionary, m: Dictionary) -> Spell:
 	if m.has("speed"):
 		return LineShot.new(c, m["at"], m["dir"], {"speed": m["speed"], "width": 0.0, "range": m["reach"]}, l, Callable())
+	if m.has("bond"):
+		var a: Unit = c.game.by_id.get(m["bond"][0])
+		var b: Unit = c.game.by_id.get(m["bond"][1])
+		return Bond.new(c, a if a else c, b if b else c, m["life"], l)
 	var radius: float = l.get("radius", 100.0)
 	if m.has("wall"):
 		return Barrier.new(c, m["at"], m["dir"], radius, m["life"], m["wall"] > 0.0, l)

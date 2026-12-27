@@ -440,6 +440,56 @@ func _orsek() -> void:
 	_expect("Orsek R zachrání spojence", pal.alive and pal.hp >= 1.0)
 
 
+func _rosnar() -> void:
+	_run(0.1)
+	_cast("Q", foe.pos, 0.7, 60)
+	_expect("Rosnar Q znehybní", foe.root_left > 0.3, foe.root_left)
+	_expect("Rosnar se může přitáhnout", h.recast("Q") and h.order_cast("Q", foe.pos))
+	_run(0.8)
+	_expect("Rosnar se přitáhl", h.pos.distance_to(foe.pos) < h.radius + foe.radius + 40.0 and not h.recast("Q") and h.cooldowns["Q"] > 5.0, h.pos.distance_to(foe.pos))
+	_reset()
+	_cast("Q", foe.pos, 2.4)
+	_expect("Po 1,5 s už se přitáhnout nejde", not h.order_cast("Q", foe.pos))
+	_reset(200)
+	_run(0.1)
+	_expect("Rosnar má dvoje ostny", h.kit.charges("W") == 2, h.kit.charges("W"))
+	_cast("W", h.pos, 0.4, 50)
+	_expect("Rosnar W zpomalí o polovinu", is_equal_approx(foe.slow_amount, 0.5) and foe.slow_left > 0.9, [foe.slow_amount, foe.slow_left])
+	_expect("Druhé ostny hned", h.order_cast("W", h.pos) and h.kit.charges("W") <= 1)
+	_run(0.3)
+	_expect("Třetí ostny až po obnově", h.kit.charges("W") == 0 and not h.can_cast("W"), h.kit.charges("W"))
+	_run(12.0)
+	_expect("Ostny se samy doplňují", h.kit.charges("W") == 1 and h.cooldowns["W"] > 0.0, [h.kit.charges("W"), h.cooldowns["W"]])
+	_reset()
+	_expect("Rosnar E chce dva soupeře", not h.order_cast("E", foe.pos))
+	_put(foe2, _m(300, 200))
+	g.look()
+	_cast("E", foe.pos, 0.5)
+	_expect("Svázaní sami od sebe netrpí", _lost(foe) == 0.0, _lost(foe))
+	_put(foe2, _m(300, 620))
+	_run(0.4)
+	_expect("Svázaní se trhnou k sobě", foe.pos.distance_to(foe2.pos) < 220.0 and _close(_lost(foe), 50.0 * (1.0 + h.phase_bonus())) and _close(_lost(foe2), 50.0 * (1.0 + h.phase_bonus())), [foe.pos.distance_to(foe2.pos), _lost(foe)])
+	_reset()
+	h.kit.reset()
+	_expect("Zahrada bez ostnů nevykvete", not h.order_cast("R", h.pos))
+	h.kit.state = 2
+	h.order_cast("W", h.pos)
+	_run(0.3)
+	_put(h, _m(0, 300))
+	h.order_cast("W", h.pos)
+	_run(0.3)
+	var before := _lost(foe)
+	_cast("R", h.pos, 1.0)
+	_expect("Zahrada: první květ celý, druhý poloviční", _close(_lost(foe) - before, 150.0 * (1.0 + h.phase_bonus())) and foe.root_left > 0.1, [_lost(foe) - before, foe.root_left])
+	_reset()
+	var last := h.respawn_left
+	g.deal(foe, h, 9999999.0)
+	last = h.respawn_left
+	_put(pal, h.pos)
+	_run(3.2)
+	_expect("Semínko zkrátí oživení o 30 %", absf(h.respawn_left - (last * 0.7 - 3.2)) < 0.1, [last, h.respawn_left])
+
+
 # --- Předměty ---
 
 func _give(who: Hero, list: Array) -> void:

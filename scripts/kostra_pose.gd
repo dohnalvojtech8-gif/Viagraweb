@@ -4,7 +4,7 @@ extends HeroPose
 
 ## Jak hrdina bojuje. Podle toho se vybírá pohyb pro schopnosti a chvíle, kdy úder dopadne.
 const STYLES := {
-	"bastin": "melee", "gromar": "melee", "brenna": "melee", "kiril": "melee", "taron": "melee", "murgan": "melee", "dexa": "melee",
+	"bastin": "melee", "gromar": "melee", "brenna": "melee", "kiril": "melee", "taron": "melee", "murgan": "melee", "dexa": "melee", "rosnar": "melee",
 	"vandal": "shot", "saimon": "shot", "liora": "shot"}
 const REACH := {"melee": [0.42, 0.52], "cast": [0.42, 0.52], "shot": [0.4, 0.4]}   ## díl délky pohybu
 

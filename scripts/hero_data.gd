@@ -1,5 +1,5 @@
 class_name HeroData
-## Všech patnáct hrdinů: základní hodnoty a čísla schopností.
+## Všech šestnáct hrdinů: základní hodnoty a čísla schopností.
 ## [S] = schváleno v balanc-hry.md, [N] = návrh v hra/navrh-cisel-hrdinu.md.
 ## Dvojice čísel platí pro nejnižší a nejvyšší stupeň schopnosti.
 ## aim: jak se schopnost míří (line, circle, cone, dash, self, ally, foe).
@@ -10,7 +10,7 @@ const BY_ROLE := {
 	"Jungler": ["kiril", "taron", "murgan"],
 	"Midlaner": ["dark-horn", "naela", "ishara"],
 	"AD carry": ["vandal", "saimon", "liora"],
-	"Support": ["ramona", "dexa", "orsek"],
+	"Support": ["ramona", "dexa", "orsek", "rosnar"],
 }
 
 ## Fáze zápasu, ve které je hrdina silný: od úrovně, do úrovně, bonus k poškození.
@@ -361,6 +361,35 @@ const HEROES := {
 			"aim": "circle", "use": "save", "icon": "undying", "color": Color(0.85, 0.65, 1.0),
 			"time": 2.0,                                                                                            # [S]
 			"range": 800.0, "radius": 380.0, "cooldown": [130.0, 100.0], "cast": 0.15},                             # [N]
+	},
+	"rosnar": {
+		"name": "Rosnar", "role": "Support", "title": "Květ z Kořenova", "phase": "early",
+		"play": "Podpora na blízko. Chytá soupeře úponky a ostny si připravuje místo k boji.",
+		"hp": 610.0, "hp_level": 100.0, "attack": 52.0, "attack_level": 2.8, "speed": 330.0, "range": 150.0,  # [S]
+		"period": 1.5, "windup": 0.32, "shot": 0.0,                                                            # [S]
+		"regen": 2.6, "regen_level": 0.25,                                                                     # [N]
+		"radius": 65.0, "height": 2.7, "color": Color(0.5, 0.85, 0.3),
+		"items": ["roh", "boty-ticha", "srdce-haje", "hradba", "zavoj", "pevnost"],
+		"P": {"name": "Semínko", "text": "Po smrti po tobě zůstane semínko. Když u něj spojenec 3 sekundy vydrží, oživíš se o 30 % dřív.",
+			"time": 3.0, "part": 0.3,                                                                               # [S]
+			"radius": 170.0},                                                                                       # [N]
+		"Q": {"name": "Úponek", "text": "Úponek z temné hmoty zraní a znehybní prvního, koho zasáhne. Druhým stiskem se k němu přitáhneš.",
+			"aim": "line", "use": "hit", "icon": "vine", "color": Color(0.68, 0.3, 1.0),
+			"damage": [60.0, 200.0], "root": [0.9, 1.4], "cooldown": [14.0, 10.0], "range": 900.0, "window": 1.5,   # [S]
+			"width": 65.0, "speed": 1600.0, "pull": 1700.0, "cast": 0.24},                                          # [N]
+		"W": {"name": "Ostny", "text": "Kolem tebe vyrostou ostny, které soupeře zraní a zpomalí. Dají se nastřádat dvakrát.",
+			"aim": "self", "use": "hit", "icon": "thorns", "color": Color(0.55, 0.8, 0.25),
+			"damage": [50.0, 170.0], "slow": 0.5, "slow_time": 1.5, "cooldown": [12.0, 9.0],
+			"radius": 260.0, "duration": 3.0, "charges": 2, "keep": 10.0,                                           # [S]
+			"range": 260.0, "delay": 0.0, "cast": 0.12},                                                            # [N]
+		"E": {"name": "Svázaní", "text": "Sváže dva soupeře kořenem. Když se od sebe příliš vzdálí, trhne je k sobě a zraní.",
+			"aim": "foe", "use": "hit", "icon": "bond", "color": Color(0.95, 0.35, 0.4),
+			"damage": [50.0, 150.0], "time": 4.0, "apart": 500.0, "cooldown": [18.0, 14.0], "range": 750.0,         # [S]
+			"cast": 0.2},                                                                                           # [N]
+		"R": {"name": "Hladová zahrada", "text": "Všude, kde v posledních 10 sekundách rostly tvoje ostny, vykvete obří květ a chytí nejbližšího soupeře. Další květ mu dá poloviční poškození.",
+			"aim": "self", "use": "ult", "icon": "bloom", "color": Color(1.0, 0.25, 0.35), "radius": 600.0,
+			"damage": [100.0, 220.0], "root": [0.8, 1.2], "next": 0.5, "cooldown": [120.0, 90.0],                   # [S]
+			"delay": 0.45, "life": 2.2, "cast": 0.25},                                                              # [N]
 	},
 }
 

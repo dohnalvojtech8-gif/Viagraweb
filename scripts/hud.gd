@@ -495,6 +495,7 @@ func _draw_slot(s: String) -> void:
 	var learned: bool = hero.ranks[s] > 0
 	var ready: bool = learned and hero.cooldowns[s] <= 0.0
 	var color: Color = hero.kit.color(s)
+	var charges := hero.kit.charges(s) if learned else -1
 	var again := learned and hero.recast(s)
 	ready = ready or again
 	draw_rect(r, color.darkened(0.78))
@@ -523,7 +524,14 @@ func _draw_slot(s: String) -> void:
 		var at := Vector2(r.get_center().x + (i - (n - 1) * 0.5) * 14.0, r.end.y - 9)
 		draw_circle(at, 4.0, Color(0, 0, 0, 0.7))
 		draw_circle(at, 3.0, GOLD if i < hero.ranks[s] else Color(0.25, 0.23, 0.3))
-	if again:
+	if charges >= 0:
+		# Kolik použití je nastřádáno a jak daleko je další.
+		var at := Vector2(r.end.x - 14, r.position.y + 14)
+		draw_circle(at, 13.0, Color.BLACK)
+		if hero.cooldowns[s] > 0.0:
+			draw_arc(at, 11.0, -PI / 2, -PI / 2 + TAU * (1.0 - hero.cooldowns[s] / maxf(hero.cooldown_max[s], 0.01)), 24, color, 3.0, true)
+		_label(str(charges), at + Vector2(0, 6), 17, Color.WHITE if charges > 0 else Color(0.6, 0.6, 0.65))
+	elif again:
 		_label("znovu", Vector2(r.get_center().x, r.position.y + 18), 15, Color(1.0, 0.95, 0.6))
 	if hero.can_rank_up(s):
 		_draw_rank_arrow(_rank_rect(s))

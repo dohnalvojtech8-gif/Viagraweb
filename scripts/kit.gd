@@ -10,7 +10,7 @@ const ALL := {
 	"murgan": preload("res://scripts/kits/murgan.gd"), "vandal": preload("res://scripts/kits/vandal.gd"),
 	"saimon": preload("res://scripts/kits/saimon.gd"), "liora": preload("res://scripts/kits/liora.gd"),
 	"ramona": preload("res://scripts/kits/ramona.gd"), "dexa": preload("res://scripts/kits/dexa.gd"),
-	"orsek": preload("res://scripts/kits/orsek.gd"),
+	"orsek": preload("res://scripts/kits/orsek.gd"), "rosnar": preload("res://scripts/kits/rosnar.gd"),
 }
 
 var hero: Hero
@@ -53,6 +53,11 @@ func r(_p: Vector2) -> void: pass
 ## Druhé stisknutí během obnovy (návrat, další označení).
 func recast(_slot: String) -> bool:
 	return false
+
+
+## Kolik použití je nastřádáno, u běžných schopností -1.
+func charges(_slot: String) -> int:
+	return -1
 
 
 func tick(delta: float) -> void:

@@ -113,7 +113,7 @@ func _controls() -> void:
 func show_start() -> void:
 	_open(true)
 	_text("5v5", 110, Color(0.96, 0.92, 1.0), true)
-	_text("Pět na pět, tři linie, džungle a patnáct hrdinů.", 26, Color(0.75, 0.7, 0.9))
+	_text("Pět na pět, tři linie, džungle a šestnáct hrdinů.", 26, Color(0.75, 0.7, 0.9))
 	_text("Znič rudé věže a za nimi rudé jádro.", 22, Color(0.85, 0.84, 0.92))
 	_controls()
 	_button("Vybrat hrdinu", func() -> void: play.emit(), true)
