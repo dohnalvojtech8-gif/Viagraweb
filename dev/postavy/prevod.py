@@ -1,5 +1,5 @@
 """Postava převedená z obrázku do 3D (trellis.cpp, GLB s texturami) dostane kostru, váhy a pohyby z nahrávek.
-  python3 prevod.py lekron model.glb ../../assets/prisery/lekron.glb
+  python3 prevod.py lekron model.glb ../../assets/prisery/lekron.glb [původní obrázek, z něj se vezme detail]
 Klouby se zadávají ručně v KLOUBY podle nahledu z  python3 prevod.py ukaz model.glb obrazek.png"""
 import io
 import sys
@@ -216,10 +216,11 @@ def matte(im, low=0.62, metal=0.5):
     return Image.fromarray(a)
 
 
-def show(path, out, height=2.0, spin=0.0, b=None, wide=1.1):
+def show(path, out, height=2.0, spin=0.0, b=None, wide=1.1, shift=0.0):
     """Zepředu a z boku s mřížkou po desetině výšky, pro zadání kloubů."""
     from PIL import ImageDraw
     v, f, uv, mat = load(path, height, spin)
+    v[:, 0] -= shift
     tx = np.asarray(mat.baseColorTexture.convert("RGB"))
     h, w = tx.shape[:2]
     S = 900
@@ -254,17 +255,17 @@ def show(path, out, height=2.0, spin=0.0, b=None, wide=1.1):
     pic.save(out)
 
 
-def cape(v, W, b, top, bottom, back, side=None, bones=4):
+def cape(v, W, b, top, bottom, back, tint=None, color=None, bones=4):
     """Plášť dostane vlastní kosti plast_0 až 3, hra s nimi vlní. Patří k němu všechno za rovinou z = back
-    (dvojice: nahoře, dole), případně jen část podle side(v)."""
+    (dvojice: nahoře, dole), případně jen místa, kde color(barva) dá 1."""
     y = np.linspace(top, bottom, bones + 1)
     for i in range(bones):
         b._add("plast_%d" % i, "spine_03" if i == 0 else "plast_%d" % (i - 1), (0, y[i], np.interp(i, [0, bones], back) - 0.04))
     s = np.clip((top - v[:, 1]) / (top - bottom), 0, 1)
     edge = back[0] + (back[1] - back[0]) * s
     own = np.clip((edge - v[:, 2]) / 0.06 + 0.5, 0, 1) * np.clip((top - v[:, 1]) / 0.12, 0, 1)
-    if side is not None:
-        own = own * side(v)
+    if color:
+        own = own * np.clip(color(tint), 0, 1)
     at = np.clip(s * bones - 0.5, 0, bones - 1)
     C = np.maximum(0, 1 - np.abs(at[:, None] - np.arange(bones)))
     return np.hstack([W * (1 - own[:, None]), C * own[:, None]])
@@ -282,10 +283,32 @@ KLOUBY = {
                "tail_head": (0, 1.9, 0.12), "clavicle": (0.06, 1.5, -0.05), "upperarm": (0.33, 1.42, -0.12), "lowerarm": (0.5, 1.19, -0.08), "hand": (0.64, 0.95, 0.0), "middle_01": (0.7, 0.79, 0.04),
                "tail_middle_01_l": (0.69, 0.68, 0.06), "tail_middle_01_r": (-0.69, 0.68, 0.06),
                "thigh": (0.2, 0.86, 0.0), "calf": (0.22, 0.51, 0.05), "foot": (0.235, 0.14, -0.06), "ball": (0.27, 0.04, 0.14), "tail_ball_l": (0.28, 0.03, 0.24), "tail_ball_r": (-0.28, 0.03, 0.24)}}
-JAS = {"lekron": (2.7, 1.0), "rosnar": (2.7, 1.4)}
+JAS = {"lekron": (1.25, 1.1), "rosnar": (1.7, 1.2)}
 VYSKA = {"lekron": 5.6, "rosnar": 2.35}
 PLAST = {}                                                  # kdo má plášť a kde visí, viz cape()
+POSUN = {}                                                  # o kolik posunout síť, aby osa těla byla v nule
+
+
+def hero(who, height, x0, trunk, arm, leg, bright=(1.1, 1.1), tails=None, cloak=None, **extra):
+    """Postava zadaná při výšce 2 podle obrázku z ukaz. trunk: šest kloubů (y, z) od pánve k hlavě a temeno.
+    arm: klíční kost, rameno, loket, zápěstí, klouby prstů, špičky. leg: kyčel, koleno, kotník, bříško, špička. x0: osa těla."""
+    k = height / 2.0
+    d = {n: (0, y, z) for n, (y, z) in zip(["pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "head", "tail_head"], trunk)}
+    d.update(zip(["clavicle", "upperarm", "lowerarm", "hand", "middle_01"], arm))
+    d.update(zip(["thigh", "calf", "foot", "ball"], leg))
+    for n, p in (("middle_01", arm[5]), ("ball", leg[4])):
+        d["tail_%s_l" % n], d["tail_%s_r" % n] = p, (-p[0], p[1], p[2])
+    d.update(extra)
+    KLOUBY[who] = {n: tuple(q * k for q in p) for n, p in d.items()}
+    VYSKA[who], POSUN[who], JAS[who] = height, x0 * k, bright
+    if cloak:
+        PLAST[who] = {n: (p if callable(p) else tuple(q * k for q in p) if isinstance(p, tuple) else p * k) for n, p in cloak.items()}
+
+
 KLOUBY["rosnar"] = {k: tuple(x * VYSKA["rosnar"] / 2.0 for x in v) for k, v in KLOUBY["rosnar"].items()}
+hero("bastin", 2.15, 0.115, [(1.0, .04), (1.12, .04), (1.27, .03), (1.42, .02), (1.66, .02), (1.75, .05), (2.0, .06)],
+     [(.05, 1.6, .02), (.27, 1.56, .0), (.375, 1.27, .0), (.435, 1.04, .11), (.45, .93, .15), (.44, .86, .16)],
+     [(.15, .93, .03), (.2, .53, .03), (.26, .12, -.03), (.28, .04, .14), (.29, .03, .23)], cloak={"top": 1.3, "bottom": .32, "back": (-.115, -.125), "color": lambda c: (c[:, 0] / (c[:, 1:].max(1) + .02) - 1.7) / .4})
 
 
 def lava(c):
@@ -303,14 +326,20 @@ def brighter(im, k, sat=1.0):
     return Image.fromarray((np.clip(1 - np.exp(-a * k), 0, 1) * 255).astype("u1"))
 
 
-def make(who, src, out):
+def make(who, src, out, photo=None):
     import boj
     import pohyby
     v, f, uv, mat = load(src, VYSKA[who])
+    tx = np.asarray(mat.baseColorTexture.convert("RGB"), dtype=np.float32) / 255
+    tint = tx[np.clip(((1 - uv[:, 1]) * tx.shape[0]).astype(int), 0, tx.shape[0] - 1), np.clip((uv[:, 0] * tx.shape[1]).astype(int), 0, tx.shape[1] - 1)]
+    if photo:
+        import obraz
+        mat.baseColorTexture = obraz.paint(v, f, uv, mat, photo, VYSKA[who])
+    v[:, 0] -= POSUN.get(who, 0.0)
     b = Kostra(KLOUBY[who])
     W = weights(v, f, b)
     if who in PLAST:
-        W = cape(v, W, b, **PLAST[who])
+        W = cape(v, W, b, tint=tint, **PLAST[who])
     weapons = None
     if hasattr(boj, who.replace("-", "_")):
         weapons = boj.arm(b, who)
@@ -329,6 +358,6 @@ def make(who, src, out):
 if __name__ == "__main__":
     if sys.argv[1] == "ukaz":
         who = sys.argv[4] if len(sys.argv) > 4 else None
-        show(sys.argv[2], sys.argv[3], VYSKA.get(who, 2.0), b=Kostra(KLOUBY[who]) if who else None)
+        show(sys.argv[2], sys.argv[3], VYSKA.get(who, 2.0), b=Kostra(KLOUBY[who]) if who else None, shift=POSUN.get(who, 0.0))
     else:
-        make(*sys.argv[1:4])
+        make(*sys.argv[1:5])

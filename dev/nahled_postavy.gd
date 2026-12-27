@@ -52,7 +52,9 @@ func _initialize() -> void:
 			n.set_meta("row", r)
 			n.add_to_group("figures")
 			for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
-				m.material_override = mat
+				var own := m.mesh.surface_get_material(0) as BaseMaterial3D
+				if own == null or own.albedo_texture == null:       # převedené postavy mají vlastní textury
+					m.material_override = mat
 			var p: AnimationPlayer = n.find_children("*", "AnimationPlayer", true, false)[0]
 			p.play(shots[i][0])
 			p.seek(shots[i][1] * p.current_animation_length, true)

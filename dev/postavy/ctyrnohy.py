@@ -11,7 +11,7 @@ LEGS = ("pred", "zad")
 # Klouby při výšce 2, čelem k +Z. Levá noha je na +X. noha: rameno, loket, zápěstí, konec kopyta.
 POSTAVY = {
     "kanec": {
-        "vyska": 2.25, "jas": (2.2, 1.25), "krok": 0.42, "oci": True,
+        "vyska": 2.25, "pohled": -0.85, "jas": (0.85, 1.12), "krok": 0.42, "oci": True,
         "telo": {"pelvis": (-.04, 1.1, -1.36), "spine_01": (-.04, 1.14, -.86), "spine_02": (-.04, 1.24, -.36), "neck_01": (0, 1.22, .1), "head": (.06, 1.06, .42), "konec": (.1, .86, .9)},
         "ocas": [(-.04, 1.16, -1.64), (-.04, .86, -1.74), (-.04, .52, -1.74)],
         "pred": [(.21, 1.06, -.2), (.21, .68, -.28), (.2, .28, -.2), (.2, .05, -.06)],
@@ -225,9 +225,12 @@ def eyes(c):
     return m[..., None] * np.stack([0.4 + r, g, q], -1)
 
 
-def make(who, src, out):
+def make(who, src, out, photo=None):
     d = POSTAVY[who]
     v, f, uv, mat = prevod.load(src, d["vyska"], d.get("otoc", 0.0))
+    if photo:
+        import obraz
+        mat.baseColorTexture = obraz.paint(v, f, uv, mat, photo, d["vyska"], yaw=d["pohled"], mirror=d["stred"])
     b = Kostra(d)
     W = prevod.weights(v, f, b, cells=130)
     hot = None
@@ -242,4 +245,4 @@ if __name__ == "__main__":
         d = POSTAVY[sys.argv[2]]
         prevod.show(sys.argv[3], sys.argv[4], d["vyska"], d.get("otoc", 0.0), Kostra(d), 1.8)
     else:
-        make(*sys.argv[1:4])
+        make(*sys.argv[1:5])
