@@ -12,6 +12,14 @@ var _plane := PlaneMesh.new()
 
 
 ## Každý efekt jednou předem vykreslí za nabídkou, aby se napoprvé v boji nezasekl.
+var sound := Zvuk.new()
+
+
+func _enter_tree() -> void:
+	if sound.get_parent() == null:
+		add_child(sound)
+
+
 func warm_up(at: Vector2) -> void:
 	var c := game.heroes[0]
 	for kind: String in ["red_bolt", "blue_field", "eclipse", "spear", "geyser", "depth", "dusk", "sunfall", "quake", "stone_wall", "light_wall",
@@ -119,6 +127,10 @@ func spark(target: Unit, attacker: Unit) -> void:
 	if attacker == null or attacker.kind == Unit.Kind.MINION or not shown(target.pos):
 		return
 	var at := target.visual_position() + Vector3(0, target.height * 0.5, 0)
+	if attacker is Hero and Zvuk.HITS.has((attacker as Hero).hero_id):
+		sound.one_of(Zvuk.HITS[(attacker as Hero).hero_id], at, -2.0)
+	if target is Hero and Zvuk.BODIES.has((target as Hero).hero_id):
+		sound.one_of(Zvuk.BODIES[(target as Hero).hero_id], at, -3.0)
 	if attacker is Hero:
 		HeroFx.hit(self, at, target.visual_position(), (attacker as Hero).kit.color("P"), 0.62)
 		return
@@ -192,6 +204,8 @@ func spell_node(look: Dictionary, motion: Dictionary, caster: Unit) -> Node3D:
 	var color: Color = look.get("color", VIOLET)
 	var radius: float = look.get("radius", 100.0) * 0.01
 	var kind: String = look["kind"]
+	if Zvuk.SPELLS.has(kind) and shown(at):
+		sound.play(Zvuk.SPELLS[kind][0], Arena.to_world(at, 1.0), Zvuk.SPELLS[kind][1])
 	match kind:
 		"orb": return orb(caster)
 	var n := Node3D.new()
@@ -264,6 +278,7 @@ func lash(from: Vector2, u: Unit, color: Color) -> void:
 			stretch(n, start, to), 0.02, 1.0, 0.14).set_ease(Tween.EASE_IN)
 	t.tween_callback(func() -> void:
 		if is_instance_valid(u):
+			sound.play("rosnar/r_kousnuti", u.visual_position(), -2.0)
 			RosnarFx.lash_hit(self, u.visual_position(), u.radius * 0.01, u.height, color)
 			_nudge(u.pos, 0.16))
 	t.tween_interval(0.5)
@@ -275,17 +290,26 @@ func lash(from: Vector2, u: Unit, color: Color) -> void:
 
 func vine_hit(u: Unit, color: Color, time: float) -> void:
 	if shown(u.pos):
+		sound.play("rosnar/q_chyt", u.visual_position(), -1.0)
 		RosnarFx.hook_hit(self, u.visual_position(), u.radius * 0.01, u.height, time, color)
 		_nudge(u.pos, 0.12)
 
 
+## Rosnar se přitáhne za úponkem.
+func pull(u: Unit) -> void:
+	if shown(u.pos):
+		sound.play("rosnar/q_skok", u.visual_position(), -3.0)
+
+
 func thorn_prick(u: Unit, color: Color) -> void:
 	if shown(u.pos):
+		sound.play("rosnar/w_bodnuti", u.visual_position(), -6.0)
 		RosnarFx.prick(self, u.visual_position(), u.height, color)
 
 
 func root_snap(a: Vector2, b: Vector2, color: Color) -> void:
 	if shown(a) or shown(b):
+		sound.play("rosnar/e_prasknuti", Arena.to_world((a + b) * 0.5, 1.0), 0.0)
 		RosnarFx.snap(self, Arena.to_world(a, 1.1), Arena.to_world(b, 1.1), color)
 		_nudge((a + b) * 0.5, 0.2)
 

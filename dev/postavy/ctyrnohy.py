@@ -17,12 +17,19 @@ POSTAVY = {
         "pred": [(.21, 1.06, -.2), (.21, .68, -.28), (.2, .28, -.2), (.2, .05, -.06)],
         "zad": [(.18, .94, -1.34), (.2, .62, -1.26), (.2, .36, -1.58), (.2, .05, -1.36)],
         "posun": {"zad_l": -.09, "zad_r": .09, "pred_l": -.03, "pred_r": .03}, "stred": -.06},
+    "vlk": {
+        "vyska": 1.5, "pohled": -0.95, "zrcadlo_do": 0.3, "jas": (1.0, 1.15), "krok": 0.5, "utok": "kous", "sirka": 0.28, "oci": "fialove", "hlava": -14,
+        "telo": {"pelvis": (0, 1.42, -.85), "spine_01": (0, 1.42, -.42), "spine_02": (0, 1.42, 0), "neck_01": (0, 1.4, .3), "head": (.08, 1.5, .6), "konec": (.33, 1.3, 1.05)},
+        "ocas": [(0, 1.36, -1.15), (.08, .97, -1.38), (.12, .6, -1.5)],
+        "pred": [(.2, 1.24, .16), (.21, .9, .02), (.22, .26, .08), (.23, .05, .26)],
+        "zad": [(.18, 1.34, -.95), (.2, .86, -.84), (.2, .48, -1.18), (.21, .05, -.96)], "stred": -.03},
 }
 
 
 class Kostra:
     def __init__(self, d):
         k = d["vyska"] / 2.0
+        self.gaze = d.get("hlava", 0.0)
         p = lambda x: np.array(x, float) * k
         self.bones, self.parent, self.head, self.tail = ["Root"], {"Root": ""}, {"Root": np.zeros(3)}, {}
         body = list(d["telo"].items())
@@ -59,6 +66,8 @@ class Snimek:
     def __init__(self, b, hip=(0, 0, 0), **turn):
         self.b, self.hip = b, np.array(hip, float)
         self.local = {n: turn.get(n, R.identity()) for n in b.bones[1:]}
+        for n in ("neck_01", "head"):                        # na obrázku kouká stranou, ve hře má hledět před sebe
+            self.local[n] = rot(0, b.gaze) * self.local[n]
         self.G, self.at = {"Root": R.identity()}, {"Root": np.zeros(3)}
         for n in b.bones[1:]:
             self._place(n)
@@ -127,7 +136,7 @@ def run(b, k, x, stride, lift, phases, ground=0.42, bound=1.0):
     w = 2 * np.pi * x
     pitch = 5.0 * bound * np.sin(w)
     f = Snimek(b, (0, (0.05 * np.cos(2 * w + 0.6) - 0.02) * k * bound, 0.02 * k * np.sin(w)), pelvis=rot(pitch - 3, 0, 1.5 * np.sin(w)), spine_01=rot(-6 * bound * np.sin(w + 0.7)), spine_02=rot(-5 * bound * np.sin(w + 1.1)),
-               neck_01=rot(4 * np.sin(w + 2.4) - 4, 0, 0), head=rot(6 * np.sin(w + 1.6) - 2, 2 * np.sin(w)), ocas_1=rot(-28 + 9 * np.sin(w), 7 * np.cos(w)), ocas_2=rot(-14 + 14 * np.sin(w - 0.9), 9 * np.sin(w)))
+               neck_01=rot(4 * np.sin(w + 2.4) - 4, 0, 0), head=rot(6 * np.sin(w + 1.6) - 2, 2 * np.sin(w)), ocas_1=rot(26 + 9 * np.sin(w), 7 * np.cos(w)), ocas_2=rot(12 + 14 * np.sin(w - 0.9), 9 * np.sin(w)))
     for (leg, side), ph in phases.items():
         u = (x + ph) % 1.0
         if u < ground:                                   # na zemi se noha posouvá stejně rychle jako zem
@@ -146,7 +155,7 @@ def gore(b, k, x):
     thrust = ease((x - 0.33) / 0.12) * (1 - ease((x - 0.55) / 0.42))
     toss = ease((x - 0.4) / 0.12) * (1 - ease((x - 0.58) / 0.38))
     f = Snimek(b, (0, (-0.1 * back + 0.05 * toss) * k, (-0.2 * back + 0.34 * thrust) * k), pelvis=rot(5 * back - 6 * toss), spine_01=rot(4 * back - 5 * toss), spine_02=rot(7 * back - 8 * toss),
-               neck_01=rot(16 * back + 8 * thrust - 24 * toss, 0, 0), head=rot(20 * back + 8 * thrust - 30 * toss, 10 * back - 16 * toss, -14 * toss), ocas_1=rot(-20 * thrust, 14 * np.sin(x * 25)), ocas_2=rot(-20 * thrust))
+               neck_01=rot(16 * back + 8 * thrust - 24 * toss, 0, 0), head=rot(20 * back + 8 * thrust - 30 * toss, 10 * back - 16 * toss, -14 * toss), ocas_1=rot(20 * thrust, 14 * np.sin(x * 25)), ocas_2=rot(20 * thrust))
     for leg in LEGS:
         for side in "lr":
             hop = 0.1 * k * bump(x, 0.4, 0.05) * (leg == "pred")
@@ -160,7 +169,7 @@ def bite(b, k, x):
     leap = ease((x - 0.3) / 0.15) * (1 - ease((x - 0.52) / 0.4))
     shake = np.sin((x - 0.45) * 40) * ease((x - 0.44) / 0.04) * (1 - ease((x - 0.6) / 0.2))
     f = Snimek(b, (0, (-0.16 * low + 0.1 * leap) * k, (-0.22 * low + 0.42 * leap) * k), pelvis=rot(4 * low - 15 * leap), spine_01=rot(5 * low - 6 * leap), spine_02=rot(4 * low - 2 * leap, 4 * shake),
-               neck_01=rot(14 * low - 4 * leap, 9 * shake), head=rot(-16 * low + 26 * leap, 16 * shake, 14 * shake), ocas_1=rot(-16 * leap - 8 * low, 6 * shake), ocas_2=rot(-12 * leap, 10 * shake))
+               neck_01=rot(14 * low - 4 * leap, 9 * shake), head=rot(-16 * low + 26 * leap, 16 * shake, 14 * shake), ocas_1=rot(26 * leap + 8 * low, 6 * shake), ocas_2=rot(12 * leap, 10 * shake))
     for leg in LEGS:
         for side in "lr":
             front = leg == "pred"
@@ -218,9 +227,12 @@ def clips(b, d):
     return out
 
 
-def eyes(c):
-    """Svítí jen výrazně rudé oči."""
+def eyes(c, violet=False):
+    """Svítí jen výrazně rudé (nebo fialové) oči a praskliny."""
     r, g, q = c[..., 0], c[..., 1], c[..., 2]
+    if violet:
+        m = np.clip((np.minimum(r * 1.4, q) - 1.9 * g - 0.1) / 0.2, 0, 1)
+        return m[..., None] * np.stack([r, g * 0.6, q], -1)
     m = np.clip((r - 2.4 * np.maximum(g, q) - 0.12) / 0.15, 0, 1)
     return m[..., None] * np.stack([0.4 + r, g, q], -1)
 
@@ -230,12 +242,12 @@ def make(who, src, out, photo=None):
     v, f, uv, mat = prevod.load(src, d["vyska"], d.get("otoc", 0.0))
     if photo:
         import obraz
-        mat.baseColorTexture = obraz.paint(v, f, uv, mat, photo, d["vyska"], yaw=d["pohled"], mirror=d["stred"])
+        mat.baseColorTexture = obraz.paint(v, f, uv, mat, photo, d["vyska"], yaw=d["pohled"], mirror=d["stred"], mirror_to=d.get("zrcadlo_do", 9.0))
     b = Kostra(d)
     W = prevod.weights(v, f, b, cells=130)
     hot = None
     if d.get("oci"):
-        hot = eyes(np.asarray(mat.baseColorTexture.convert("RGB"), dtype=np.float32) / 255)
+        hot = eyes(np.asarray(mat.baseColorTexture.convert("RGB"), dtype=np.float32) / 255, d["oci"] == "fialove")
     mat.baseColorTexture = prevod.brighter(mat.baseColorTexture, *d["jas"])
     prevod.save(out, v, f, uv, mat, b, W, clips(b, d), glow=(lambda _c: hot) if hot is not None else None)
 

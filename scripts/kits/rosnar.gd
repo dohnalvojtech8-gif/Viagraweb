@@ -109,6 +109,7 @@ func _pull() -> void:
 		return
 	var gap := hero.radius + _held.radius + 20.0
 	var way := hero.pos - _held.pos
+	game.show_fx("pull", [hero])
 	dash(_held.pos + way.normalized() * minf(gap, way.length()), hero.skill("Q")["pull"], Callable(), func() -> void:
 		if _leash:
 			_leash.life = 0.0)

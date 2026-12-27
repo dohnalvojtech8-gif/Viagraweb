@@ -1,179 +1,137 @@
-"""Zvuky Rosnara: dřevo, kořeny a hlína. python3 rosnar.py <cílová složka>"""
+"""Zvuky Rosnara: dřevo, kořeny a napnutá lana. python3 rosnar.py <cílová složka>
+Každý zvuk začíná rovnou úderem a dozní do ticha. Žádné ruchy na pozadí, žádný dlouhý dozvuk."""
 import sys, os, numpy as np, soundfile as sf
 from zdroje import *
 
 Z = {}
+
+
 def zvuk(f):
     Z[f.__name__] = f
     return f
 
-def praskot(n, delka, seed, hloubka=-4):
-    """Hromada různých prasklých větví rozesetá v čase."""
-    g = np.random.default_rng(seed)
-    z = [(164472, .5), (144890, .5), (319230, .4), (319231, .4), (354102, .5), (183453, .6), (109359, .6), (378292, .6)]
-    v = []
-    for i in range(n):
-        c, d = z[g.integers(len(z))]
-        v.append((g.random() ** 1.6 * delka, vyska(kus(c, d, int(g.integers(3))), hloubka + g.uniform(-4, 3)), -g.uniform(0, 9)))
-    return sloz(*v)
-
-def vrzani(delka, hloubka, seed=0, od=None):
-    """Napínané dřevo."""
-    c, k = [(95264, 1), (164494, 0), (260219, 0), (95264, 0), (323556, 0)][seed % 5]
-    x = pod(vyska(kus(c, min(delka * 1.2, 1.6), k, odstup=.8), hloubka), 2600)      # bez pískání, jen dřevo
-    return konce(x[:int(delka * R)], .02, .15)
 
 def krok(i):
-    return hotovo(sloz(
-        (0, vyska(kus(422854, .3, i), -3), 0),
-        (0, vyska(kus(422745, .3, i), -2), -7),
-        (.0, dunivy(95, 48, .22, 18), -5),
-        (.02, pod(vyska(kus(164494, .25, i), -4), 1800), -12),
-        (.03, vyska(kus(235754, .3), -2 + i), -16)), -3)
-for i in range(4):
-    Z[f"krok{i + 1}"] = (lambda i=i: krok(i))
+    return hotovo(sloz((0, bouchnuti(105, 52, .13, .4), 0), (0, drevo(150 + 14 * i, .1, i, .4), -9)), -3)
 
-def svih(i):
-    return hotovo(prostor(sloz(
-        (0, vyska(kus([402181, 402189, 60021][i], .45), -5), 0),
-        (.02, vrzani(.3, -4, 1), -13)), .5, .08), -4)
-for i in range(3):
-    Z[f"svih{i + 1}"] = (lambda i=i: svih(i))
 
 def rana(i):
-    return hotovo(prostor(sloz(
-        (0, vyska(kus([209393, 209490, 210897][i], .35), -4), 0),
-        (0, vyska(kus([183453, 109359, 164472][i], .5), -5), -3),
-        (0, dunivy(140, 46, .35, 12), -2),
-        (.015, vyska(kus(422854, .3, i), -5), -8),
-        (.03, praskot(3, .16, i), -10)), .7, .1), -1, 1.8)
-for i in range(3):
-    Z[f"rana{i + 1}"] = (lambda i=i: rana(i))
+    return hotovo(misto(sloz(
+        (0, bouchnuti(190, 52, .26, 1.2), 0),
+        (0, cista([209393, 209490, 210897][i], .2, 0, -4), -3),
+        (0, drevo([210, 236, 188][i], .2, i), -5),
+        (.018, drevo([520, 470, 560][i], .09, 7 + i), -11)), .2, .07), -1, 1.25)
+
 
 def zasah(i):
-    """Rána do dřevěného těla."""
-    return hotovo(prostor(sloz(
-        (0, vyska(kus([256857, 183453][i], .4, i), -4), 0),
-        (0, dunivy(120, 55, .28, 14), -3),
-        (.01, praskot(4, .2, 20 + i, -2), -5),
-        (.05, vyska(kus(411070, .4, i), -3), -14)), .6, .1), -2, 1.6)
+    return hotovo(misto(sloz(
+        (0, bouchnuti(150, 60, .2, .8), -1),
+        (0, drevo([265, 300][i], .22, 11 + i), 0),
+        (0, cista([256857, 183453][i], .18, i, -3), -4)), .18, .06), -2, 1.2)
+
+
+for i in range(4):
+    Z[f"krok{i + 1}"] = (lambda i=i: krok(i))
+for i in range(3):
+    Z[f"rana{i + 1}"] = (lambda i=i: rana(i))
 for i in range(2):
     Z[f"zasah{i + 1}"] = (lambda i=i: zasah(i))
 
+
+@zvuk
+def svih():
+    return hotovo(fuk(.13, 300, 800, 3), -9)
+
+
 @zvuk
 def q_hod():
-    """Úponek vyletí: švih, plazení kořene, slizké odlepení."""
-    plaz = obal(vyska(kus(378297, .7), -7), [(0, .2), (.08, 1), (.45, .5), (.7, 0)])
-    return hotovo(prostor(sloz(
-        (0, vyska(kus(425704, .5), -4), 0),
-        (.0, vyska(kus(148972, .35), -4), -7),
-        (.03, plaz, -5),
-        (.03, praskot(5, .28, 5), -9),
-        (0, dunivy(110, 50, .3, 12), -8)), .8, .12), -2, 1.4)
+    """Úponek vyletí z ruky."""
+    return hotovo(sloz(
+        (0, bouchnuti(150, 70, .14, .6), -2),
+        (0, struna(95, 210, .3, .99, .35, 1), 0),
+        (0, drevo(330, .1, 3), -6),
+        (.0, fuk(.16, 350, 1300, 1), -9)), -2, 1.15)
+
 
 @zvuk
 def q_chyt():
-    """Úponek se omotá kolem těla: prásknutí biče a utažení."""
-    return hotovo(prostor(sloz(
-        (0, vyska(kus(394099, .5), -3), -1),
-        (0, vyska(kus(361030, .5), -4), -4),
-        (0, dunivy(150, 45, .45, 9), -1),
-        (.03, praskot(6, .3, 8, -5), -5),
-        (.12, vrzani(.8, -7, 0), -6),
-        (.22, vrzani(.6, -5, 3), -9)), 1.0, .14), -1, 1.9)
+    """Plácne o tělo a utáhne se."""
+    return hotovo(misto(sloz(
+        (0, bouchnuti(210, 50, .32, 1.4), 0),
+        (0, cista(394099, .16, 0, -3), -2),
+        (0, drevo(280, .16, 5), -5),
+        (.07, struna(82, 150, .32, .992, .3, 2), -5),
+        (.10, drevo(410, .08, 6), -10), (.17, drevo(520, .07, 7), -12)), .22, .08), -1, 1.3)
+
 
 @zvuk
 def q_skok():
-    """Přitáhne se k cíli."""
-    return hotovo(prostor(sloz(
-        (0, obal(vyska(kus(425701, 1.0), -2), [(0, .3), (.25, 1), (.5, .2), (.9, 0)]), 0),
-        (0, vrzani(.35, 2, 1), -8),
-        (.3, vyska(kus(422854, .35, 1), -5), -3),
-        (.3, dunivy(130, 44, .4, 10), -1),
-        (.31, praskot(5, .2, 31), -7)), .8, .12), -1.5, 1.6)
+    """Přitažení: napnuté lano povolí a Rosnar vystřelí."""
+    return hotovo(sloz(
+        (0, struna(170, 70, .34, .992, .4, 4), 0),
+        (0, bouchnuti(130, 62, .18, .7), -3),
+        (0, fuk(.24, 300, 900, 5), -10)), -2, 1.15)
+
 
 @zvuk
 def w_ostny():
-    """Hlína se roztrhne a vyletí ostny."""
-    hlina = pod(vyska(kus(434430, 1.6), -5), 900)
-    return hotovo(prostor(sloz(
-        (0, hlina, -2),
-        (0, dunivy(120, 36, .8, 5), 0),
-        (0, praskot(18, .5, 11, -4), -3),
-        (.02, vyska(kus(204110, .9, 0), -5), -9),
-        (.03, vyska(kus(259559, .3, 0), -3), -10),
-        (.10, vyska(kus(259559, .3, 1), -5), -12),
-        (.35, vyska(kus(422854, .4, 2), -6), -12),
-        (.3, vyska(kus(411070, 1.2, 1), -5), -15),
-        (.4, vrzani(.9, -8, 0), -12)), 1.4, .16), -.5, 2.2)
+    """Jeden těžký úder a tři ostny rychle za sebou."""
+    v = [(0, bouchnuti(150, 38, .5, 1.6), 0), (0, cista(434430, .22, 0, -4), -9)]
+    for i, (t, f) in enumerate([(0, 240), (.045, 300), (.085, 270), (.125, 350)]):
+        v += [(t, drevo(f, .15, 30 + i, 1.4), -3 - i), (t, bouchnuti(260, 110, .07, .5), -7 - i)]
+    return hotovo(misto(sloz(*v), .26, .08), -.5, 1.35)
+
 
 @zvuk
 def w_bodnuti():
-    return hotovo(sloz((0, vyska(kus(411743, .35), -3), 0), (0, vyska(kus(361030, .3), 1), -6), (0, kus(319231, .3), -8)), -4)
+    return hotovo(sloz((0, drevo(620, .07, 41, 1.4), 0), (0, bouchnuti(240, 120, .06, .5), -3)), -5)
+
 
 @zvuk
 def e_spojeni():
-    """Kořen propojí dva soupeře: energie a napnutí."""
-    e = pod(vyska(kus(413219, 1.1), -5), 5000)
-    return hotovo(prostor(sloz(
-        (0, e, -3),
-        (0, vyska(kus(402189, .4), -6), -5),
-        (.05, praskot(10, .4, 41, -3), -5),
-        (.02, dunivy(100, 48, .5, 8), -3),
-        (.15, vrzani(1.0, -9, 0), -5),
-        (.25, vrzani(.8, -6, 2), -9)), 1.2, .15), -1, 1.7)
+    """Kořen se mezi nimi napne jako struna."""
+    return hotovo(misto(sloz(
+        (0, bouchnuti(170, 58, .24, 1.0), -1),
+        (0, drevo(250, .14, 51), -4),
+        (0, struna(62, 124, .55, .996, .4, 6), 0),
+        (.05, struna(93, 186, .5, .995, .3, 7), -6)), .24, .08), -1, 1.2)
+
 
 @zvuk
 def e_napeti():
-    """Praská, jak se od sebe vzdalují."""
-    x = sloz((0, vrzani(.5, -6, 1), -6), (.18, vrzani(.5, -3, 3), -5), (.34, vrzani(.4, 0, 4), -4), (.1, praskot(8, .5, 51, 0), -9))
-    return hotovo(obal(x, [(0, .25), (.6, 1), (2, 1)]), -5)
+    """Tři krátká zapraštění, každé výš."""
+    return hotovo(sloz((0, drevo(260, .1, 61), -4), (.11, drevo(330, .1, 62), -2), (.2, drevo(420, .09, 63), 0)), -6)
+
 
 @zvuk
 def e_prasknuti():
-    """Pouto se přetrhne."""
-    return hotovo(prostor(sloz(
-        (0, vyska(kus(183453, .8), -4), 0),
-        (0, vyska(kus(395423, .5), -4), -3),
-        (0, dunivy(170, 40, .7, 6), 0),
-        (0, vyska(kus(394099, .4), -2), -5),
-        (0, pod(vyska(kus(413220, 1.6), -4), 4200), -6),
-        (.03, praskot(14, .5, 61, -2), -4)), 1.6, .18), -.5, 2.4)
+    """Lano praskne: ostrá rána, švihnutí dolů, hluboký dopad."""
+    return hotovo(misto(sloz(
+        (0, cista(183453, .22, 0, -2), 0),
+        (0, bouchnuti(240, 42, .5, 1.7), 0),
+        (0, struna(260, 60, .4, .99, .8, 8), -4),
+        (0, drevo(380, .14, 71, 1.6), -3),
+        (.05, drevo(300, .1, 72), -9)), .28, .1), -.5, 1.4)
+
 
 @zvuk
 def r_zahrada():
-    """Země duní, květy se derou ven a otevřou se s rykem."""
-    ryk = pod(vyska(kus(326743, 2.6, 0, 0.0), -5), 3800)
-    ryk2 = pod(vyska(kus(429124, 1.6, 0, 0.1), -9), 2600)
-    zem = pod(vyska(kus(397952, 5, 0, .7), -4), 700)
-    return hotovo(prostor(sloz(
-        (0, obal(zem, [(0, .4), (.25, 1), (2.2, .55), (4.5, 0)]), -2),
-        (0, dunivy(75, 30, 1.6, 2.2), -1),
-        (0, praskot(30, .8, 71, -7), -4),
-        (.05, vrzani(1.4, -11, 0), -6),
-        (.22, obal(ryk, [(0, .2), (.12, 1), (.9, .7), (2.8, 0)]), 0),
-        (.26, ryk2, -3),
-        (.2, vyska(kus(365844, .8), -9), -8),
-        (.15, vyska(kus(411070, 1.5, 0), -6), -14)), 2.2, .2), -.5, 2.2)
+    """Země se zvedne a květy zařvou."""
+    ryk = cista(326743, 1.1, 0, -5, -26)
+    v = [(0, bouchnuti(130, 29, 1.0, 1.8), 0), (.04, obal(pod(ryk, 3000), [(0, .3), (.1, 1), (.6, .7), (1.1, 0)]), -2)]
+    for i, (t, f) in enumerate([(0, 170), (.07, 215), (.13, 190), (.2, 260)]):
+        v.append((t, drevo(f, .2, 80 + i, 1.2), -4 - i))
+    return hotovo(misto(sloz(*v), .3, .1), -.5, 1.35)
+
 
 @zvuk
 def r_kousnuti():
-    """Čelisti květu sklapnou."""
-    return hotovo(prostor(sloz(
-        (0, vyska(kus(249811, .5), -6), 0),
-        (0, vyska(kus(336627, .35), -8), -5),
-        (0, vyska(kus(360942, .6), -6), -4),
-        (0, dunivy(150, 40, .5, 8), 0),
-        (.02, vyska(kus(328816, .7), -5), -7),
-        (.05, pod(vyska(kus(410343, 1.2, 0), -6), 2600), -6)), 1.2, .15), -.5, 2.2)
+    """Čelisti sklapnou."""
+    return hotovo(misto(sloz(
+        (0, bouchnuti(200, 46, .3, 1.5), 0),
+        (0, drevo(190, .16, 91, 1.6), -2), (.028, drevo(330, .1, 92, 1.6), -3),
+        (0, cista(249811, .16, 0, -4), -4)), .22, .08), -.5, 1.35)
 
-@zvuk
-def les():
-    """Klid v kaňonu: vítr v listí."""
-    n = int(8 * R)
-    a = nahravka(432056); b = nahravka(405135); 
-    f = lambda x: np.resize(x, n)
-    return konce(f(pod(a, 900)) * .5 / (np.std(a) * 10) + f(nad(b, 500)) * .25 / (np.std(b) * 10), .5, .5)
 
 if __name__ == "__main__":
     cil = sys.argv[1]
@@ -182,4 +140,6 @@ if __name__ == "__main__":
         x = f()
         sf.write(f"{cil}/{n}.wav", x.astype(np.float32), R)
         e = np.abs(x)
-        print(n.ljust(12), f"{len(x) / R:.2f}s", "".join(str(int(9 * min(1, e[i:i + 2205].max()))) for i in range(0, min(len(x), R * 4), 2205)))
+        spicka = 1000 * np.argmax(e > .7 * e.max()) / R
+        konec = 20 * np.log10(np.sqrt((x[-int(.03 * R):] ** 2).mean()) + 1e-9)
+        print(n.ljust(12), f"{len(x) / R:.2f}s špička {spicka:5.1f} ms, konec {konec:4.0f} dB", "".join(str(int(9 * min(1, e[i:i + 882].max()))) for i in range(0, len(x), 882)))

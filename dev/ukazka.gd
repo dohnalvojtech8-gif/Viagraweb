@@ -172,20 +172,28 @@ func _film(id: String, seconds: float, cues := []) -> void:
 	DirAccess.make_dir_recursive_absolute("%s/%s" % [dir, id])
 	_thin(seconds)
 	var count := int(seconds * rate)
+	Zvuk.logging = true                          # zvuky se neztratí, zapíše se jejich snímek a video.py je položí přesně tam
+	var heard := []
 	for i in count + 4:
 		var t := i / rate
 		while not from.is_empty() and from[0][0] <= t:
 			(from.pop_front()[1] as Callable).call()
 		RenderingServer.render_loop_enabled = true
+		Zvuk.log_to.clear()
 		await get_tree().process_frame
 		var a: Array = aim.call(t)
 		cam.fov = a[2]
 		var jitter := Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * _shake
 		cam.look_at_from_position((a[0] as Vector3) + jitter, (a[1] as Vector3) + jitter)
 		await RenderingServer.frame_post_draw
+		for x: Array in Zvuk.log_to:
+			heard.append([i - 4, x[0], x[1]])
 		if i >= 4:
 			get_viewport().get_texture().get_image().save_jpg("%s/%s/%05d.jpg" % [dir, id, i - 4], 0.93)
 	RenderingServer.render_loop_enabled = false
+	var f := FileAccess.open("%s/%s.json" % [dir, id], FileAccess.WRITE)
+	f.store_string(JSON.stringify(heard))
+	f.close()
 	await _wait(3.5)
 
 

@@ -6,6 +6,7 @@ extends MonsterPose
 const HIT := 0.45                     ## ve kterém dílu úderu dopadne rána
 const LOOKS := {
 	"red": {"walk": 143.0, "run": 413.0, "glow": Color(1.0, 0.12, 0.05), "range": 3.2, "ahead": 0.42},
+	"small": {"walk": 114.0, "run": 328.0, "glow": Color(0.6, 0.2, 1.0), "range": 1.8, "ahead": 0.1},
 }
 
 var beast: Monster

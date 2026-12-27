@@ -19,6 +19,9 @@ var size := 1.0
 var _cape: Array[int] = []
 var _live := {}               ## kosti zbraní, které se schovávají nebo točí
 var _now := ""
+var _feet: Array[int] = []      ## kosti chodidel a jestli právě stojí, podle nich zní kroky
+var _toe := [0.0, 0.0]
+var _ahead := [false, false]
 var _busy := 0.0
 var _was_winding := false
 var _was_casting := false
@@ -86,7 +89,24 @@ func _init(h: Hero, s := "") -> void:
 		_live[bone] = skeleton.find_bone(bone)
 	for i in 4:
 		_cape.append(skeleton.find_bone("plast_%d" % i))
+	for side: String in ["l", "r"]:
+		_feet.append(skeleton.find_bone("ball_" + side))
 	_play("klid", 1.0, 0.0)
+
+
+## Krok zazní, když se chodidlo přestane natahovat dopředu a došlápne.
+func _steps(running: bool) -> void:
+	for i in 2:
+		if _feet[i] < 0:
+			return
+		var toe := skeleton.get_bone_global_pose(_feet[i]).origin.z
+		if toe > _toe[i] + 0.012:
+			_ahead[i] = true
+		elif toe < _toe[i] and _ahead[i]:
+			_ahead[i] = false
+			if running and hero.dash_left <= 0.0:
+				hero.game.fx.sound.one_of(Zvuk.STEPS[hero.hero_id], hero.visual_position(), -13.0)
+		_toe[i] = toe
 
 
 func _play(clip: String, speed := 1.0, blend := 0.14) -> void:
@@ -148,6 +168,8 @@ func animate(delta: float) -> void:
 	_was_winding = winding
 	_was_casting = casting
 	player.advance(delta)
+	if Zvuk.STEPS.has(hero.hero_id):
+		_steps(moving)
 	# Tělo se naklání do zatáčky a dopředu při běhu.
 	var facing: float = hero.model.rotation.y
 	_turn = lerpf(_turn, clampf(wrapf(facing - _last_facing, -PI, PI) / maxf(delta, 0.001), -7.0, 7.0), 1.0 - exp(-8.0 * delta))

@@ -90,7 +90,7 @@ def draw(xy, z, col, size=S):
     return img
 
 
-def paint(v, f, uv, mat, photo, height, check=None, yaw=0.0, mirror=None):
+def paint(v, f, uv, mat, photo, height, check=None, yaw=0.0, mirror=None, mirror_to=9.0):
     """Vrátí novou základní texturu."""
     v = v * (2.0 / height)
     src = Image.open(photo).convert("RGBA").resize((S, S), Image.LANCZOS)
@@ -144,7 +144,7 @@ def paint(v, f, uv, mat, photo, height, check=None, yaw=0.0, mirror=None):
     if mirror is not None:                                   # zvířata: odvrácený bok dostane zrcadlově totéž
         m = np.array([-1, 1, 1])
         new2, W2 = look(P * m + [2 * mirror, 0, 0], N * m, 0.09)
-        W2 = W2 * (1 - W)
+        W2 = W2 * (1 - W) * np.clip((mirror_to - P[:, 2]) / 0.15, 0, 1)
         new = (new * W[:, None] + new2 * W2[:, None]) / np.maximum(W + W2, 1e-6)[:, None]
         W = W + W2
     mine_at = old[at[:, 0], at[:, 1]].astype("f4")
