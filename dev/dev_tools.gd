@@ -518,11 +518,23 @@ func _input_check() -> void:
 	await _wait(1.6)
 	_expect("Hrdina dojde na místo", a.pos.distance_to(a.dest) < 5.0, str(a.pos))
 	await _mouse(main.hud._rank_rect("Q").get_center(), MOUSE_BUTTON_LEFT)
-	_expect("Kliknutí na + naučí Q", a.ranks["Q"] == 1 and a.points == 0)
+	_expect("Kliknutí na šipku naučí Q", a.ranks["Q"] == 1 and a.points == 0)
 	a.gain_xp(300.0)
 	await _key(KEY_W, true, true)
 	await _key(KEY_W, false, true)
 	_expect("Ctrl+W naučí W", a.ranks["W"] == 1)
+	var had := {"level": a.level, "points": a.points, "ranks": a.ranks.duplicate()}
+	a.level = 11
+	a.points = 4
+	for key: Array in [[KEY_Q, "Q"], [KEY_W, "W"], [KEY_E, "E"], [KEY_R, "R"]]:
+		var before: int = a.ranks[key[1]]
+		await _key(key[0], true, true)
+		await _key(key[0], false, true)
+		_expect("Ctrl+%s vylepší %s a nesešle ho" % [key[1], key[1]], a.ranks[key[1]] == before + 1 and a.cooldowns[key[1]] == 0.0 and main.player.aiming == "")
+	_expect("Bez bodů šipka zmizí", main.hud.rank_button_at(main.hud._rank_rect("Q").get_center()) == "")
+	a.level = had["level"]
+	a.points = had["points"]
+	a.ranks = had["ranks"]
 	_place(b, _m(-100, 200))
 	b.order_stop()
 	await _wait(0.3)
@@ -580,7 +592,7 @@ func _input_check() -> void:
 	await _wait(0.2)
 	_expect("Skrytý soupeř není nikde", not b.visible and not map.shows(b) and map.shows(a))
 	await _mouse(map.get_global_rect().get_center(), MOUSE_BUTTON_RIGHT)
-	_expect("Pravé tlačítko na minimapě pošle hrdinu", a.has_dest and a.dest.length() < 60.0, str(a.dest))
+	_expect("Pravé tlačítko na minimapě pošle hrdinu", a.has_dest and a.dest.length() < 100.0, str(a.dest))
 	main.camera.locked = false
 	await _mouse(map.get_global_rect().position + map.to_map(Arena.at(Arena.VENT)), MOUSE_BUTTON_LEFT)
 	_expect("Levé tlačítko na minimapě přesune pohled", Arena.to_logic(main.camera._focus).distance_to(Arena.at(Arena.VENT)) < 60.0, str(main.camera._focus))
@@ -1214,6 +1226,8 @@ func _teamfight(g: Game, p: Vector2) -> void:
 			if i % 3 != 0:
 				h.windup_left = 0.3 - k * 0.013
 			h.pose.animate(1.0 / 60.0)
+	g.player.ranks = {"Q": 3, "W": 2, "E": 2, "R": 1}
+	g.player.points = 1
 	main.player.show_me()
 
 

@@ -92,7 +92,7 @@ func slot_rect(slot: String) -> Rect2:
 
 func _rank_rect(slot: String) -> Rect2:
 	var r := slot_rect(slot)
-	return Rect2(r.position + Vector2(22, -50), Vector2(40, 34))
+	return Rect2(r.position + Vector2(SLOT * 0.5 - 29, -68), Vector2(58, 56))
 
 
 func extra_rect(i: int) -> Rect2:
@@ -526,11 +526,22 @@ func _draw_slot(s: String) -> void:
 	if again:
 		_label("znovu", Vector2(r.get_center().x, r.position.y + 18), 15, Color(1.0, 0.95, 0.6))
 	if hero.can_rank_up(s):
-		var plus := _rank_rect(s)
-		var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.006)
-		draw_rect(plus, Color(0.35, 0.24, 0.06, 0.95))
-		draw_rect(plus, GOLD * pulse, false, 2.5)
-		_label("+", plus.get_center() + Vector2(0, 10), 30, Color(1.0, 0.9, 0.6))
+		_draw_rank_arrow(_rank_rect(s))
+
+
+## Šipka nahoru v rámečku: schopnost jde vylepšit kliknutím nebo přes Ctrl.
+func _draw_rank_arrow(r: Rect2) -> void:
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)
+	var over := r.has_point(get_local_mouse_position())
+	draw_rect(r.grow(8.0), Color(1.0, 0.75, 0.2, 0.10 + 0.16 * pulse))
+	draw_rect(r.grow(3.0), Color.BLACK)
+	draw_rect(r, Color(0.5, 0.33, 0.04) if over else Color(0.26, 0.16, 0.03))
+	draw_rect(r.grow(-1.5), Color(1.0, 0.8, 0.28).lerp(Color.WHITE, 0.35 * pulse), false, 3.5)
+	var c := r.get_center() + Vector2(0, -2.0 * pulse)
+	for part: Array in [[2.5, Color.BLACK], [0.0, Color(1.0, 0.9, 0.35).lerp(Color.WHITE, 0.4 if over else 0.0)]]:
+		var k: float = part[0]
+		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -19 - k * 1.4), c + Vector2(18 + k * 1.6, 2 + k), c + Vector2(-18 - k * 1.6, 2 + k)]), part[1])
+		draw_rect(Rect2(c + Vector2(-7.5 - k, 1), Vector2(15 + k * 2, 17 + k)), part[1])
 
 
 const NUMBERS := [
