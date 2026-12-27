@@ -7,6 +7,7 @@ signal resume
 signal enter
 signal restart
 signal leave
+signal sign_out
 
 const CONTROLS := [
 	["Pravé tlačítko myši", "pohyb, na soupeři útok"],
@@ -118,6 +119,8 @@ func show_start() -> void:
 	_controls()
 	_button("Vybrat hrdinu", func() -> void: play.emit(), true)
 	_button("Hrát online", show_online)
+	if Ucet.inside:
+		_button("Odhlásit se", func() -> void: sign_out.emit())
 	_button("Konec", get_tree().quit)
 
 

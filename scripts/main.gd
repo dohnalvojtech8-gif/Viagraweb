@@ -79,6 +79,9 @@ func open() -> void:
 	menu.enter.connect(func() -> void:
 		menu.visible = false
 		select.visible = true)
+	menu.sign_out.connect(func() -> void:
+		Ucet.sign_out()
+		_sign_in())
 	menu.resume.connect(_resume)
 	menu.restart.connect(_reload.bind(Open.MATCH))
 	menu.leave.connect(func() -> void:
@@ -91,12 +94,24 @@ func open() -> void:
 			if note != "":
 				menu.show_online(note)
 				note = ""
+			elif Ucet.turned_on() and not Ucet.inside:
+				_sign_in()
 			else:
 				menu.show_start()
 		Open.SELECT:
 			menu.visible = false
 			select.visible = true
 		Open.MATCH: launch()
+
+
+## Přihlášení před hlavní nabídkou.
+func _sign_in() -> void:
+	menu.visible = false
+	var gate := Uvod.new()
+	gate.done.connect(func() -> void:
+		gate.queue_free()
+		menu.show_start())
+	_over.add_child(gate)
 
 
 func launch() -> void:
