@@ -16,6 +16,7 @@ var aggro: Hero
 var aggro_left := 0.0
 var _think := 0.0
 var _walk := 0.0
+var pose: VojakPose
 
 
 func configure(t: String, wave: int, offset: float) -> void:
@@ -108,6 +109,9 @@ func _choose_target() -> void:
 
 func animate(delta: float) -> void:
 	if model == null:
+		return
+	if pose:
+		pose.animate(delta)
 		return
 	var moving := pos.distance_squared_to(prev_pos) > 0.5
 	_walk += delta * (11.0 if moving else 0.0)

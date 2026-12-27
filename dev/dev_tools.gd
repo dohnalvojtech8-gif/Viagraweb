@@ -28,6 +28,10 @@ func _ready() -> void:
 			add_child(load("res://dev/item_icons.gd").new())
 		elif a.begins_with("--look="):
 			_gallery(a.trim_prefix("--look="))
+		elif a == "--duel":
+			_duel()
+		elif a.begins_with("--compare="):
+			_compare(a.get_slice("=", 1))
 		elif a == "--check":
 			_check()
 		elif a.begins_with("--shots="):
@@ -1130,4 +1134,115 @@ func _duels() -> void:
 				main.remove_child(g)
 				g.free()
 		print("%-10s výher %d, proher %d; prohrál s:%s" % [id, won, lost, line])
+	get_tree().quit()
+
+
+## Stejné záběry pro porovnání dvou verzí vzhledu.
+func _compare(dir: String) -> void:
+	seed(3)
+	await get_tree().process_frame
+	DirAccess.make_dir_recursive_absolute(dir)
+	main.open()
+	main.who.slots[2]["hero"] = "dark-horn"
+	main.who.slots[5]["hero"] = "bastin"
+	main.build()
+	main.start()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	main.camera.edge_pan = false
+	main.player.set_process(false)
+	var g: Game = main.game
+	g.running = false
+	_all_bots(g, 3)
+	for i in 50 * 60:
+		g.tick(1.0 / 60.0)
+	g.reveals.append({"team": 0, "pos": Vector2.ZERO, "radius": 16000.0, "until": INF})
+	var horn := g.hero_of(0, "Midlaner")
+	var smith: Hero
+	for h in g.heroes:
+		if h.hero_id == "bastin":
+			smith = h
+	for h in g.heroes:
+		if h != horn and h != smith:
+			_place(h, Arena.core_point(h.team))
+	var at := Arena.lane_point("mid", 0, Arena.lane_length("mid") * 0.5 - 900.0, 0.0)
+	var spots := {"linie": at, "vez": g.tower(0, "mid", 0).pos + Vector2(250, 100), "dzungle": g.jungle.camps[1]["pos"], "reka": Arena.at(Vector2(0.5, 0.5)) + Vector2(350, 350), "rudy": g.jungle.camps[9]["pos"]}
+	for name_: String in spots:
+		if OS.get_environment("ONLY") != "" and not name_ in OS.get_environment("ONLY").split(","):
+			continue
+		var p: Vector2 = spots[name_]
+		_place(horn, p + Vector2(-190, 90))
+		_place(smith, p + Vector2(110, -60))
+		horn.facing = (smith.pos - horn.pos).normalized()
+		smith.facing = -horn.facing
+		for h: Hero in [horn, smith]:
+			h.hp = h.max_hp
+			h.model.rotation.y = atan2(-h.facing.x, -h.facing.y)
+		for i in 14:
+			smith.windup_left = 0.3 - i * 0.012
+			for h: Hero in [horn, smith]:
+				h.prev_pos = h.pos
+				h.pose.animate(1.0 / 60.0)
+		g.look()
+		main.camera.distance = 13.0 if name_ == "linie" else 17.0
+		main.camera._want = main.camera.distance
+		_look(p + Vector2(0, 40))
+		await _snap(dir, name_)
+	print("Kreslení: volání %d, trojúhelníky %d" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
+	get_tree().quit()
+
+
+## Krátká ukázka souboje dvou hrdinů a minionů na střední linii.
+func _duel() -> void:
+	seed(3)
+	await get_tree().process_frame
+	main.open()
+	main.who.slots[2]["hero"] = "dark-horn"
+	main.who.slots[5]["hero"] = "bastin"
+	main.build()
+	main.start()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	main.camera.edge_pan = false
+	main.player.set_process(false)
+	var g: Game = main.game
+	g.controllers.clear()
+	g.headless = true
+	for i in 47 * 60:
+		g.tick(1.0 / 60.0)
+	g.headless = false
+	for u in g.units:
+		if u.model == null:
+			g.dress(u)
+	g.reveals.append({"team": 0, "pos": Vector2.ZERO, "radius": 16000.0, "until": INF})
+	var horn := g.hero_of(0, "Midlaner")
+	var smith := g.hero_of(1, "Toplaner")
+	for h: Hero in [horn, smith]:
+		h.gain_xp(4000.0)
+		for i in 9:
+			h.rank_up(["R", "Q", "W", "E"][i % 4])
+	var at := Arena.lane_point("mid", 0, Arena.lane_length("mid") * 0.5 - 500.0, 0.0)
+	var way := (Vector2(1, -1)).normalized()
+	_place(horn, at - way * 520.0)
+	_place(smith, at + way * 480.0)
+	main.camera.distance = 11.5
+	main.camera._want = 11.5
+	_look(at + Vector2(0, 40))
+	var from := g.time
+	var said := {}
+	var step := 0
+	while g.time < from + 13.0:
+		var t := g.time - from
+		_look(((horn.pos + smith.pos) * 0.5).lerp(at, 0.5) + Vector2(0, 40))
+		step += 1
+		if step % 12 == 0:
+			if t < 1.6:
+				horn.order_move(at - way * 250.0)
+				smith.order_move(at + way * 200.0)
+			else:
+				horn.order_attack(smith)
+				smith.order_attack(horn)
+		for c: Array in [[2.4, horn, "Q", smith], [3.4, smith, "Q", horn], [4.6, horn, "W", smith], [5.6, smith, "W", horn], [6.4, horn, "Q", smith], [7.0, smith, "E", horn], [8.2, horn, "R", smith], [9.4, smith, "R", horn], [11.0, horn, "Q", smith]]:
+			if t > c[0] and not said.has(c[0]):
+				said[c[0]] = true
+				(c[1] as Hero).order_cast(c[2], (c[3] as Hero).pos)
+		await get_tree().process_frame
 	get_tree().quit()

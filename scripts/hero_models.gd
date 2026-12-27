@@ -5,6 +5,10 @@ const O := Vector3.ZERO
 
 
 static func dress(h: Hero) -> void:
+	if KostraPose.has_model(h.hero_id):
+		KostraPose.dress(h, 1.22 if h.hero_id == "bastin" else 1.18)
+		h.pose = KostraPose.new(h, "melee" if h.hero_id == "bastin" else "cast")
+		return
 	if h.hero_id == "dark-horn":
 		Models.dress_dark_horn(h)
 		h.pose = DarkHornPose.new(h)

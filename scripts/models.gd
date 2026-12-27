@@ -243,6 +243,9 @@ static func dress_dark_horn(h: Hero) -> void:
 # --- Miniony ---
 
 static func dress_minion(m: Minion) -> void:
+	if m.type in ["melee", "caster"]:
+		VojakPose.dress(m)
+		return
 	var glow := mat(TEAM[m.team], 0.4, 0.0, 2.2)
 	var shell := mat(Color(0.16, 0.22, 0.34) if m.team == 0 else Color(0.34, 0.14, 0.14), 0.6, 0.25)
 	var dark := mat(Color(0.07, 0.07, 0.1), 0.8)
@@ -404,6 +407,20 @@ static func dress_structure(s: Structure) -> void:
 	light.light_color = c
 	light.shadow_enabled = false
 	if s.kind == Unit.Kind.TOWER:
+		var wall := ShaderMaterial.new()
+		wall.shader = load("res://shaders/tree.gdshader")
+		wall.set_shader_parameter("fog", World.seen)
+		if not _baked.has("vez%d" % s.team):
+			_baked["vez%d" % s.team] = Flora.tower(s.team)
+		add(root, _baked["vez%d" % s.team], wall)
+		for i in 4:
+			var a := TAU * i / 4.0
+			add(root, box(0.13, 0.95, 0.06), glow, Vector3(sin(a) * 1.05, 2.35, cos(a) * 1.05), Vector3(0, a, 0))
+		_crystal(root, glow, 5.0, 0.5)
+		light.position.y = 5.0
+		light.omni_range = 9.0
+		light.light_energy = 2.2
+	elif s.kind == Unit.Kind.TOWER:
 		add(root, prism(1.25, 1.45, 0.4), stone, Vector3(0, 0.2, 0))
 		add(root, prism(1.0, 1.12, 0.35), dark, Vector3(0, 0.55, 0))
 		add(root, prism(0.62, 0.9, 1.9), stone, Vector3(0, 1.6, 0))

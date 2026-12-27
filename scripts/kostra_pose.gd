@@ -1,0 +1,133 @@
+class_name KostraPose
+extends HeroPose
+## Postava se skutečnou kostrou (assets/postavy/*.glb). Pohyby jsou v souboru, plášť vlaje podle rychlosti.
+
+const REACH := {"uder1": 0.42, "uder2": 0.52}   ## kdy v pohybu dopadne úder, díl délky
+
+const LAYER := 2                                 ## vrstva s vlastním světlem
+
+static var _look: Shader
+
+var player: AnimationPlayer
+var skeleton: Skeleton3D
+var material: ShaderMaterial
+var size := 1.0
+var _cape: Array[int] = []
+var _now := ""
+var _busy := 0.0
+var _was_winding := false
+var _was_casting := false
+var _speed := 0.0
+var _turn := 0.0
+var _last_facing := 0.0
+var _flash := 0.0
+var _hp := 0.0
+
+
+## Vrátí false, když hrdina ještě svůj model nemá.
+static func has_model(id: String) -> bool:
+	return ResourceLoader.exists("res://assets/postavy/%s.glb" % id)
+
+
+static func dress(h: Hero, scale_: float) -> void:
+	var root := Node3D.new()
+	root.name = "Model"
+	root.rotation.y = atan2(-h.facing.x, -h.facing.y)
+	h.add_child(root)
+	h.model = root
+	var b := Models.pivot(root, "Body")
+	var figure: Node3D = load("res://assets/postavy/%s.glb" % h.hero_id).instantiate()
+	figure.name = "Figure"
+	figure.rotation.y = PI
+	figure.scale = Vector3.ONE * scale_
+	b.add_child(figure)
+
+
+func _init(h: Hero, s := "") -> void:
+	super(h, s)
+	var figure := body.get_node("Figure")
+	player = figure.find_children("*", "AnimationPlayer", true, false)[0]
+	skeleton = figure.find_children("*", "Skeleton3D", true, false)[0]
+	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	for loop: String in ["klid", "beh", "navrat"]:
+		player.get_animation(loop).loop_mode = Animation.LOOP_LINEAR
+	if _look == null:
+		_look = load("res://shaders/postava.gdshader")
+	material = ShaderMaterial.new()
+	material.shader = _look
+	material.set_shader_parameter("team", Models.TEAM[h.team])
+	for m: MeshInstance3D in figure.find_children("*", "MeshInstance3D", true, false):
+		m.material_override = material
+		m.layers = 1 | LAYER
+		m.custom_aabb = AABB(Vector3(-2, -0.5, -2), Vector3(4, 4, 4))
+	for i in 4:
+		_cape.append(skeleton.find_bone("plast_%d" % i))
+	_play("klid", 1.0, 0.0)
+
+
+func _play(clip: String, speed := 1.0, blend := 0.14) -> void:
+	if _now == clip and player.is_playing():
+		player.speed_scale = speed
+		return
+	_now = clip
+	player.play(clip, blend)
+	player.speed_scale = speed
+
+
+func animate(delta: float) -> void:
+	_time += delta
+	_effects(delta)
+	if not hero.model.visible and hero.alive:
+		return
+	_busy = maxf(0.0, _busy - delta)
+	var step := hero.pos.distance_to(hero.prev_pos)
+	var moving := hero.alive and step > 0.7 and hero.air_left <= 0.0
+	_speed = lerpf(_speed, 1.0 if moving else 0.0, 1.0 - exp(-7.0 * delta))
+	var winding := hero.windup_left > 0.0
+	var casting := hero.cast_left > 0.0
+	if not hero.alive:
+		_play("smrt", 1.3, 0.1)
+	elif hero.air_left > 0.0 or hero.stun_left > 0.0:
+		_play("zasah", 0.6)
+	elif casting:
+		if not _was_casting:
+			_now = ""
+			_play("velke" if hero.cast_slot == "R" and player.has_animation("velke") else ("uder2" if style == "melee" and hero.cast_slot == "Q" else "kouzlo"), 1.5, 0.08)
+		_busy = 0.25
+	elif winding:
+		if not _was_winding:
+			_swing = 1 - _swing
+			var clip := "uder1" if _swing == 0 else "uder2"
+			var hit: float = player.get_animation(clip).length * REACH[clip]
+			_now = ""
+			_play(clip, clampf(hit / maxf(hero.windup_left, 0.05), 0.8, 4.0), 0.08)
+		_busy = 0.3
+	elif hero.recall_left > 0.0:
+		_play("navrat")
+	elif _busy <= 0.0 or moving:
+		if moving:
+			_play("beh", clampf(hero.speed() / 335.0, 0.6, 1.8) * (1.6 if hero.dash_left > 0.0 else 1.0))
+		else:
+			_play("klid", 1.0, 0.22)
+	_was_winding = winding
+	_was_casting = casting
+	player.advance(delta)
+	# Tělo se naklání do zatáčky a dopředu při běhu.
+	var facing: float = hero.model.rotation.y
+	_turn = lerpf(_turn, clampf(wrapf(facing - _last_facing, -PI, PI) / maxf(delta, 0.001), -7.0, 7.0), 1.0 - exp(-8.0 * delta))
+	_last_facing = facing
+	body.rotation.z = _turn * 0.03
+	body.rotation.x = -0.07 * _speed - (0.3 if hero.dash_left > 0.0 else 0.0)
+	body.position.y = -1.2 * maxf(0.0, _death - 0.7)
+	for i in _cape.size():
+		if _cape[i] < 0:
+			continue
+		var wave := sin(_time * (3.0 + 4.0 * _speed) - i * 0.9) * (0.05 + 0.07 * _speed)
+		var lift := (0.06 + 0.26 * _speed) / (1.0 + i * 0.35)
+		skeleton.set_bone_pose_rotation(_cape[i], Quaternion.from_euler(Vector3(lift + wave, 0, sin(_time * 1.7 - i) * 0.03 + _turn * 0.02)))
+	# Krátké zesvětlení po zásahu.
+	if hero.hp < _hp - 1.0:
+		_flash = 1.0
+	_hp = hero.hp
+	_flash = move_toward(_flash, 0.0, delta * 6.0)
+	material.set_shader_parameter("flash", _flash * 0.22)
