@@ -36,13 +36,15 @@ func configure_core() -> void:
 	attack_range = 0.0
 
 
-func tick(delta: float) -> void:
-	invulnerable = false
-	for g in guards:
-		if g.alive:
-			invulnerable = true
+## Zranit jde, až když padly stavby před ní.
+func refresh_guard() -> void:
+	invulnerable = guards.any(func(g: Structure) -> bool: return g.alive)
 	if not any_guard.is_empty():
 		invulnerable = invulnerable or any_guard.all(func(g: Structure) -> bool: return g.alive)
+
+
+func tick(delta: float) -> void:
+	refresh_guard()
 	super(delta)
 	if kind == Kind.CORE:
 		return
@@ -52,7 +54,7 @@ func tick(delta: float) -> void:
 
 
 func _valid(u: Unit) -> bool:
-	return u != null and is_instance_valid(u) and u.can_be_hit() and in_attack_range(u)
+	return u != null and is_instance_valid(u) and game.can_harm(self, u) and u.seen[team] and in_attack_range(u)
 
 
 func _choose_target() -> void:

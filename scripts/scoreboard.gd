@@ -19,7 +19,6 @@ const DIM := Color(0.68, 0.66, 0.76)
 var game: Game
 var hero: Hero
 var title_font: FontFile = load("res://assets/fonts/cinzel.ttf")
-var portrait: Texture2D = load("res://assets/dark-horn-portret.jpg")
 var _font: Font
 
 
@@ -85,17 +84,11 @@ func _draw_player(h: Hero, side: int, c: float, y: float) -> void:
 	var at := Vector2(x.call(COL_PORTRAIT), mid)
 	if h == null:
 		draw_arc(at, 30, 0, TAU, 40, Color(1, 1, 1, 0.12), 2.0, true)
-		_text("zatím neobsazeno", Vector2(x.call(COL_NAME), mid + 6), 17, Color(1, 1, 1, 0.28), side)
+		_text("neobsazeno", Vector2(x.call(COL_NAME), mid + 6), 17, Color(1, 1, 1, 0.28), side)
 		return
 	if h == hero:
 		draw_rect(Rect2(c - HALF + 3, y + 2, HALF - 80, ROW - 4), Color(0.4, 0.95, 0.5, 0.07))
-	var pts := PackedVector2Array()
-	var uvs := PackedVector2Array()
-	for i in 40:
-		var o := Vector2.from_angle(TAU * i / 40.0)
-		pts.append(at + o * 30)
-		uvs.append(Vector2(0.5, 0.5) + o * 0.5)
-	draw_colored_polygon(pts, Color.WHITE if h.alive else Color(0.3, 0.3, 0.34), uvs, portrait)
+	Art.round_face(self, h.hero_id, at, 30, Color.WHITE if h.alive else Color(0.3, 0.3, 0.34))
 	draw_arc(at, 31, 0, TAU, 40, TEAM[h.team], 2.5, true)
 	if not h.alive:
 		_text(str(ceili(h.respawn_left)), at + Vector2(0, 9), 26, Color.WHITE)
@@ -103,7 +96,9 @@ func _draw_player(h: Hero, side: int, c: float, y: float) -> void:
 	draw_circle(badge, 14, Color(0.05, 0.04, 0.1))
 	draw_arc(badge, 14, 0, TAU, 28, Hud.GOLD, 1.5, true)
 	_text(str(h.level), badge + Vector2(0, 6), 16, Color.WHITE)
-	_text(h.hero_name, Vector2(x.call(COL_NAME), mid + 7), 21, Color.WHITE, side)
+	var who := h.player_name if h.player_name != "" else ("Ty" if h == hero else "Počítač")
+	_text(h.hero_name, Vector2(x.call(COL_NAME), mid - 1), 21, Color.WHITE, side)
+	_text(who, Vector2(x.call(COL_NAME), mid + 21), 15, Color(0.5, 0.95, 0.6) if h == hero else DIM, side)
 	_text("%d-%d-%d" % [h.kills, h.deaths, h.assists], Vector2(x.call(COL_SCORE), mid + 8), 24, Color.WHITE)
 	_text(str(h.minion_kills), Vector2(x.call(COL_MINIONS), mid + 8), 22, Color(0.9, 0.88, 0.8))
 	var items := known_items(h)
@@ -113,5 +108,4 @@ func _draw_player(h: Hero, side: int, c: float, y: float) -> void:
 		draw_rect(slot, Color(0.1, 0.09, 0.16))
 		draw_rect(slot, Color(1, 1, 1, 0.16), false, 1.0)
 		if i < items.size():
-			# Obchod ještě není, předmět se zatím ukáže prvním písmenem.
-			_text(str(items[i]).left(1), slot.get_center() + Vector2(0, 8), 22, Hud.GOLD)
+			Art.item_box(self, items[i], slot)

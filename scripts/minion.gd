@@ -16,6 +16,7 @@ var aggro: Hero
 var aggro_left := 0.0
 var _think := 0.0
 var _walk := 0.0
+var pose: VojakPose
 
 
 func configure(t: String, wave: int, offset: float) -> void:
@@ -45,9 +46,11 @@ func provoke(hero: Hero) -> void:
 
 func tick(delta: float) -> void:
 	super(delta)
+	if not alive or controlled(delta):
+		return
 	aggro_left = maxf(0.0, aggro_left - delta)
 	_think -= delta
-	if _think <= 0.0 or attack_target == null or not attack_target.can_be_hit():
+	if _think <= 0.0 or attack_target == null or not game.can_harm(self, attack_target) or not attack_target.seen[team]:
 		_think = 0.3
 		_choose_target()
 	if windup_left > 0.0:
@@ -76,13 +79,13 @@ func _choose_target() -> void:
 	ahead = Arena.lane_point(lane, team, walked + 450.0, lane_offset)
 	# V soupeřově základně hledá cíl i dál od linie.
 	var sight := SIGHT if walked < Arena.lane_length(lane) - 2600.0 else 1000.0
-	if aggro_left > 0.0 and aggro.can_be_hit() and edge_distance(aggro) < SIGHT:
+	if aggro_left > 0.0 and game.sees(team, aggro) and game.can_harm(self, aggro) and edge_distance(aggro) < SIGHT:
 		attack_target = aggro
 		return
 	var best: Unit = null
 	var best_score := INF
 	for u in game.units:
-		if u.team == team or u.kind == Kind.MONSTER or not u.can_be_hit():
+		if u.team == team or u.kind == Kind.MONSTER or not u.seen[team] or not game.can_harm(self, u):
 			continue
 		var d := edge_distance(u)
 		if d > sight:
@@ -106,6 +109,9 @@ func _choose_target() -> void:
 
 func animate(delta: float) -> void:
 	if model == null:
+		return
+	if pose:
+		pose.animate(delta)
 		return
 	var moving := pos.distance_squared_to(prev_pos) > 0.5
 	_walk += delta * (11.0 if moving else 0.0)

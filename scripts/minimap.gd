@@ -11,7 +11,6 @@ var game: Game
 var hero: Hero
 var camera: CameraRig
 var _known := {}               ## které tábory byly naposledy plné
-var portrait: Texture2D = load("res://assets/dark-horn-portret.jpg")
 
 
 func setup(g: Game, h: Hero, fog: Texture2D) -> void:
@@ -52,13 +51,21 @@ func to_place(screen: Vector2) -> Vector2:
 
 
 func shows(u: Unit) -> bool:
-	return u.alive and game.sees(hero.team, u)
+	return u.alive and game.sees(hero.team, u) and not (u.team != hero.team and u is Hero and _decoy_of(u as Hero))
+
+
+## Falešná stopa hrdiny. Dokud běží, je na minimapě soupeřů místo něj.
+func _decoy_of(h: Hero) -> Decoy:
+	for s in game.spells:
+		if s is Decoy and s.caster == h and not s.done:
+			return s as Decoy
+	return null
 
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size).grow(1.0), GOLD, false, 2.0)
 	_draw_jungle()
-	for kind: Unit.Kind in [Unit.Kind.TOWER, Unit.Kind.CORE, Unit.Kind.MINION]:
+	for kind: Unit.Kind in [Unit.Kind.TOWER, Unit.Kind.CORE, Unit.Kind.TREE, Unit.Kind.MINION]:
 		for u in game.units:
 			if u.kind == kind and shows(u):
 				_draw_unit(u)
@@ -67,6 +74,10 @@ func _draw() -> void:
 			_draw_hero(h, 10.0)
 	if hero.alive:
 		_draw_hero(hero, 12.0)
+	for s in game.spells:
+		if s is Decoy and s.caster.alive:
+			# Vlastní tým vidí stopu průhledně, soupeři ji nerozeznají od hrdiny.
+			_draw_face(s.caster as Hero, to_map(s.place()), 10.0, 0.45 if s.caster.team == hero.team else 1.0)
 	_draw_view()
 
 
@@ -133,6 +144,10 @@ func _draw_unit(u: Unit) -> void:
 		Unit.Kind.TOWER:
 			draw_rect(Rect2(p - Vector2(4, 5.5), Vector2(8, 11)), Color(0, 0, 0, 0.85))
 			draw_rect(Rect2(p - Vector2(2.8, 4.3), Vector2(5.6, 8.6)), color)
+		Unit.Kind.TREE:
+			draw_circle(p, 6.0, Color(0, 0, 0, 0.85))
+			draw_circle(p, 4.6, color)
+			draw_circle(p, 2.4, Color(0.75, 1.0, 0.45))
 		Unit.Kind.CORE:
 			draw_circle(p, 10.5, Color(0, 0, 0, 0.85))
 			draw_circle(p, 8.5, color)
@@ -140,13 +155,14 @@ func _draw_unit(u: Unit) -> void:
 
 
 func _draw_hero(h: Hero, r: float) -> void:
-	var p := to_map(Arena.to_logic(h.visual_position()))
-	var pts := PackedVector2Array()
-	var uvs := PackedVector2Array()
-	for i in 24:
-		var o := Vector2.from_angle(TAU * i / 24.0)
-		pts.append(p + o * r)
-		uvs.append(Vector2(0.5, 0.5) + o * 0.46)
+	_draw_face(h, to_map(Arena.to_logic(h.visual_position())), r)
+
+
+func _draw_face(h: Hero, p: Vector2, r: float, strength := 1.0) -> void:
+	if strength < 1.0:
+		draw_arc(p, r + 1.0, 0, TAU, 28, Color(TEAM[h.team], strength), 2.5, true)
+		draw_arc(p, r * 0.45, 0, TAU, 20, Color(TEAM[h.team], strength), 2.0, true)
+		return
 	draw_circle(p, r + 3.0, Color(0, 0, 0, 0.85))
-	draw_colored_polygon(pts, Color.WHITE, uvs, portrait)
+	Art.round_face(self, h.hero_id, p, r)
 	draw_arc(p, r + 1.0, 0, TAU, 28, Color(0.4, 0.95, 0.5) if h == hero else TEAM[h.team], 2.5, true)

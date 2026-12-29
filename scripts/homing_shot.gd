@@ -18,10 +18,11 @@ func _init(c: Unit, t: Unit, dmg: float) -> void:
 	pos = c.pos
 	prev = pos
 	from_height = c.height * (0.88 if c.is_structure() else 0.55)
+	look = {"kind": "orb"}
 
 
-func start() -> void:
-	node = game.fx.orb(caster)
+func motion() -> Dictionary:
+	return {"at": pos, "target": target.id, "speed": speed}
 
 
 func tick(delta: float) -> void:
@@ -33,11 +34,15 @@ func tick(delta: float) -> void:
 	var step := speed * delta
 	if d.length() <= step + target.radius * 0.5:
 		done = true
-		var attacker: Unit = caster if is_instance_valid(caster) else null
-		game.fx.spark(target, attacker)
-		game.deal(attacker, target, amount)
+		if not game.remote:
+			var attacker: Unit = caster if is_instance_valid(caster) else null
+			game.strike(attacker, target, amount * mult)
+		elif not game.headless and is_instance_valid(caster) and not caster is Hero:
+			game.fx.spark(target, caster)
 		return
 	pos += d.normalized() * step
+	if not game.remote and is_instance_valid(caster) and not caster.is_structure() and game.screened(prev, pos, caster.team):
+		done = true
 
 
 func render() -> void:
