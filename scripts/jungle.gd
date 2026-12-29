@@ -20,7 +20,10 @@ func _init(g: Game) -> void:
 	game = g
 	for side in 2:
 		for c: Array in Arena.CAMPS:
-			_camp(c[0], side, Arena.at(c[1], side), Balance.CAMPS_START)
+			var type: String = c[0]
+			if side == 1:
+				type = {"blue": "red", "red": "blue"}.get(type, type)
+			_camp(type, side, Arena.at(c[1], side), Balance.CAMPS_START)
 	for w: Vector2 in Arena.WANDERERS:
 		_camp("wanderer", 2, Arena.at(w), Balance.WANDERERS_START)
 	lekron_camp = _camp("lekron", 2, Arena.at(Arena.LEKRON), Balance.LEKRON_START)

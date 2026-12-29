@@ -26,6 +26,8 @@ func build(fog_texture: Texture2D) -> void:
 	_light()
 	_ground()
 	_forest()
+	_stone_walls()
+	_brush()
 	_props()
 	_vent()
 
@@ -121,7 +123,7 @@ func _forest() -> void:
 	# Stromy: u cest křoviny, hlouběji vysoké stromy.
 	for p in _spread(rng, 60000, 118.0, edge):
 		var d := Nav.rough_distance(p)
-		if d < 95.0 or (d > 450.0 and rng.randf() < 0.4):
+		if d < 95.0 or (d > 450.0 and rng.randf() < 0.4) or Arena.wall_distance(p) < 190.0:
 			continue
 		var mesh: Mesh
 		var size: float
@@ -355,6 +357,53 @@ func _forge(group: Node3D) -> void:
 	var anvil := forge + Vector2.from_angle(PI + PI / 4.0) * 640.0
 	_stand(Flora.anvil(), anvil, PI / 4)
 	Models.add(group, Models.box(1.1, 0.08, 0.2), lava, Arena.to_world(anvil, 1.54), Vector3(0, PI / 4, 0))
+
+
+## Kamenné zdi v džungli a kolem mapy.
+## Kamenné zdi v džungli a kolem mapy.
+func _stone_walls() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 23
+	var stone := Models.mat(Color(0.50, 0.50, 0.56), 0.85)
+	var cap := Models.mat(Color(0.74, 0.72, 0.74), 0.8)
+	var group := Node3D.new()
+	for w: Array in Arena.WALLS:
+		for s: Array in Arena.mirrored(w):
+			var a: Vector2 = s[0]
+			var b: Vector2 = s[1]
+			var n := maxi(1, ceili(a.distance_to(b) / 140.0))
+			var turn := Vector3(0, -(b - a).angle(), 0)
+			for i in n + 1:
+				var p := a.lerp(b, float(i) / n)
+				var h := rng.randf_range(1.2, 1.6)
+				Models.add(group, Models.box(1.55, h, 1.6), stone, Arena.to_world(p, h * 0.5), turn)
+				Models.add(group, Models.box(1.15, 0.3, 1.2), cap, Arena.to_world(p, h + 0.12), turn)
+	add_child(group)
+	Models.bake(group, "walls")
+
+
+## Keře, ve kterých se dá schovat.
+func _brush() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31
+	var greens := [Models.mat(Color(0.45, 0.75, 0.18), 0.9, 0.0, 0.25), Models.mat(Color(0.62, 0.86, 0.24), 0.9, 0.0, 0.25)]
+	var group := Node3D.new()
+	for b: Array in Arena.BRUSH:
+		for s: Array in Arena.mirrored(b):
+			var a: Vector2 = s[0]
+			var z: Vector2 = s[1]
+			var r: float = b[4]
+			var placed := 0
+			while placed < 230:
+				var p := a.lerp(z, rng.randf()) + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * r
+				placed += 1
+				for k in 3:
+					var h := rng.randf_range(0.7, 1.25)
+					var o := Vector3(rng.randf_range(-0.3, 0.3), h * 0.5, rng.randf_range(-0.3, 0.3))
+					Models.add(group, Models.prism(0.0, 0.26, h, 4), greens[rng.randi() % 2], Arena.to_world(p) + o,
+						Vector3(rng.randf_range(-0.35, 0.35), rng.randf() * TAU, rng.randf_range(-0.35, 0.35)))
+	add_child(group)
+	Models.bake(group, "brush")
 
 
 ## Výtrysk: prstenec kamenů a uprostřed proud temné hmoty.
