@@ -168,7 +168,7 @@ func animate(delta: float) -> void:
 	_was_winding = winding
 	_was_casting = casting
 	player.advance(delta)
-	if Zvuk.STEPS.has(hero.hero_id):
+	if Zvuk.STEPS.has(hero.hero_id) and not hero.kit.is_beast():
 		_steps(moving)
 	# Tělo se naklání do zatáčky a dopředu při běhu.
 	var facing: float = hero.model.rotation.y

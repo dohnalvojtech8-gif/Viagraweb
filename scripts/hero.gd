@@ -328,6 +328,8 @@ func can_cast(slot: String) -> bool:
 
 func _begin_cast(slot: String, p: Vector2, to := Vector2.INF) -> void:
 	cancel_windup()
+	if not game.remote:
+		game.fx.sound.play("%s/kouzlo_%s" % [hero_id, slot.to_lower()], Arena.to_world(p, 1.0), -2.0)
 	cast_slot = slot
 	cast_point = p
 	cast_to = to

@@ -8,9 +8,9 @@ const FAR := 34.0                        ## za kolik metrů od středu obrazovky
 ## Druh kouzla a jeho zvuk při vyčarování.
 const SPELLS := {"vine": ["rosnar/q_hod", -3.0], "thorns": ["rosnar/w_ostny", -1.0], "root_bond": ["rosnar/e_spojeni", -3.0], "flower": ["rosnar/r_zahrada", -1.0]}
 ## Obyčejný úder a zásah do těla podle hrdiny: předpona a počet podob.
-const HITS := {"rosnar": ["rosnar/rana", 3]}
-const BODIES := {"rosnar": ["rosnar/zasah", 2]}
-const STEPS := {"rosnar": ["rosnar/krok", 4]}
+const HITS := {"rosnar": ["rosnar/rana", 3], "dark-horn": ["dark-horn/rana", 3], "bastin": ["bastin/rana", 3], "brenna": ["brenna/rana", 3], "dexa": ["dexa/rana", 3], "gromar": ["gromar/rana", 3], "ishara": ["ishara/rana", 3], "kiril": ["kiril/rana", 3], "liora": ["liora/rana", 3], "murgan": ["murgan/rana", 3], "naela": ["naela/rana", 3], "nymera": ["nymera/rana", 3], "orsek": ["orsek/rana", 3], "ramona": ["ramona/rana", 3], "saimon": ["saimon/rana", 3], "taron": ["taron/rana", 3], "vandal": ["vandal/rana", 3]}
+const BODIES := {"rosnar": ["rosnar/zasah", 2], "dark-horn": ["dark-horn/zasah", 2], "bastin": ["bastin/zasah", 2], "brenna": ["brenna/zasah", 2], "dexa": ["dexa/zasah", 2], "gromar": ["gromar/zasah", 2], "ishara": ["ishara/zasah", 2], "kiril": ["kiril/zasah", 2], "liora": ["liora/zasah", 2], "murgan": ["murgan/zasah", 2], "naela": ["naela/zasah", 2], "nymera": ["nymera/zasah", 2], "orsek": ["orsek/zasah", 2], "ramona": ["ramona/zasah", 2], "saimon": ["saimon/zasah", 2], "taron": ["taron/zasah", 2], "vandal": ["vandal/zasah", 2]}
+const STEPS := {"rosnar": ["rosnar/krok", 4], "dark-horn": ["dark-horn/krok", 4], "bastin": ["bastin/krok", 4], "brenna": ["brenna/krok", 4], "dexa": ["dexa/krok", 4], "gromar": ["gromar/krok", 4], "ishara": ["ishara/krok", 4], "kiril": ["kiril/krok", 4], "liora": ["liora/krok", 4], "murgan": ["murgan/krok", 4], "naela": ["naela/krok", 4], "nymera": ["nymera/krok", 4], "orsek": ["orsek/krok", 4], "ramona": ["ramona/krok", 4], "saimon": ["saimon/krok", 4], "taron": ["taron/krok", 4], "vandal": ["vandal/krok", 4]}
 
 static var log_to: Array = []            ## dev/ukazka.gd si sem zapisuje, co a kdy zaznělo
 static var logging := false
