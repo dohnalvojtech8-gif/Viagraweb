@@ -19,7 +19,7 @@ const MATTER := {
 }
 const OF := {
 	"dark-horn": {"P": "blood", "Q": "blood", "W": "weight", "E": "void", "R": "void"},
-	"naela": {"": "water"}, "kiril": {"": "water"},
+	"naela": {"": "water"}, "nymera": {"": "water"}, "kiril": {"": "water"},
 	"ishara": {"": "sun", "E": "void"}, "dexa": {"": "sun"}, "taron": {"": "sun"},
 	"bastin": {"": "lava"}, "gromar": {"": "lava", "W": "stone"}, "brenna": {"": "lava", "W": "water", "E": "steel"},
 	"murgan": {"": "claw", "W": "stone"}, "liora": {"": "leaf"}, "ramona": {"": "leaf", "E": "dust"},

@@ -401,6 +401,13 @@ func _draw_panel() -> void:
 		draw_rect(Rect2(minf(bar.position.x + full, bar.end.x - sw), bar.position.y, sw, bar.size.y), Color(0.85, 0.91, 1.0, 0.8))
 	draw_rect(bar, Color(0, 0, 0, 0.8), false, 2.0)
 	_label("%d / %d%s" % [ceili(hero.hp), roundi(hero.max_hp), "  +%d" % roundi(guard) if guard > 0.0 else ""], bar.get_center() + Vector2(0, 7), 19, Color.WHITE)
+	var meter := hero.kit.meter()
+	if meter >= 0.0:
+		# Vlastní zdroj hrdiny (Příliv) pod životy.
+		var tide := Rect2(bar.position.x, bar.end.y + 3, bar.size.x, 10)
+		draw_rect(tide, Color(0.03, 0.07, 0.1))
+		draw_rect(Rect2(tide.position, Vector2(tide.size.x * meter, tide.size.y)), hero.data["color"])
+		draw_rect(tide, Color(0, 0, 0, 0.8), false, 1.5)
 	_draw_extras()
 	_draw_items()
 
@@ -544,9 +551,9 @@ func _draw_slot(s: String) -> void:
 	var color: Color = hero.kit.color(s)
 	var charges := hero.kit.charges(s) if learned else -1
 	var again := learned and hero.recast(s)
-	ready = ready or again
+	ready = (ready and hero.kit.affordable(s)) or again
 	draw_rect(r, color.darkened(0.78))
-	var pic := Art.skill(hero.hero_id, s)
+	var pic := Art.skill(hero.kit.art_id(), s)
 	if pic:
 		draw_texture_rect(pic, r, false, Color.WHITE if learned else Color(0.3, 0.3, 0.36))
 	if learned and not ready:

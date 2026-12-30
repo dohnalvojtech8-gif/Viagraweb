@@ -1,5 +1,5 @@
 class_name HeroData
-## Všech šestnáct hrdinů: základní hodnoty a čísla schopností.
+## Všech sedmnáct hrdinů: základní hodnoty a čísla schopností.
 ## [S] = schváleno v balanc-hry.md, [N] = návrh v hra/navrh-cisel-hrdinu.md.
 ## Dvojice čísel platí pro nejnižší a nejvyšší stupeň schopnosti.
 ## aim: jak se schopnost míří (line, circle, cone, dash, self, ally, foe).
@@ -8,7 +8,7 @@ class_name HeroData
 const BY_ROLE := {
 	"Toplaner": ["bastin", "gromar", "brenna"],
 	"Jungler": ["kiril", "taron", "murgan"],
-	"Midlaner": ["dark-horn", "naela", "ishara"],
+	"Midlaner": ["dark-horn", "naela", "ishara", "nymera"],
 	"AD carry": ["vandal", "saimon", "liora"],
 	"Support": ["ramona", "dexa", "orsek", "rosnar"],
 }
@@ -66,6 +66,45 @@ const HEROES := {
 		"R": {"name": "Utopení", "text": "Stáhne jednoho soupeře do hlubiny. Po tu dobu jste tam jen vy dva a nikdo jiný do souboje nemůže zasáhnout.",
 			"aim": "foe", "use": "ult", "icon": "depth", "color": Color(0.2, 0.45, 1.0),
 			"damage": [220.0, 420.0], "cooldown": [120.0, 90.0], "time": [2.5, 3.5], "range": 650.0, "cast": 0.3},  # [N]
+	},
+	"nymera": {
+		"name": "Nymera", "role": "Midlaner", "title": "Paní přílivu", "phase": "mid",
+		"play": "Mágyně kontroly. Sbírá Příliv jako člověk a jako mořský drak ho spotřebovává.",
+		"hp": 540.0, "hp_level": 94.0, "attack": 50.0, "attack_level": 3.0, "speed": 330.0, "range": 550.0,  # [N]
+		"period": 1.5, "windup": 0.28, "shot": 1500.0, "regen": 2.0, "regen_level": 0.2,                      # [N]
+		"radius": 55.0, "height": 2.3, "color": Color(0.2, 0.85, 0.8),
+		"items": ["ozvena", "boty-ticha", "srdce-hvezdy", "lovec", "klic", "srdce-haje"],
+		"P": {"name": "Rytmus přílivu", "text": "Schopnosti v lidské podobě sbírají Příliv. Zásahy hrdinů tvoří vodní proudy, se třemi je další proměna silnější.",
+			"cast": 12.0, "hit": 8.0, "spend": 6.0, "drain": 5.0, "keep": 6.0,                                   # [N]
+			"dragon_range": -200.0, "dragon_attack": 10.0, "dragon_speed": 0.08, "dragon_less": 0.12},           # [N]
+		"Q": {"name": "Vodní jehla", "text": "Úzká a rychlá střela zasáhne prvního soupeře v cestě.",
+			"aim": "line", "use": "hit", "icon": "spear", "color": Color(0.2, 0.85, 0.8),
+			"damage": [70.0, 230.0], "cooldown": [6.0, 4.5], "range": 1050.0, "width": 45.0, "speed": 2200.0, "cast": 0.2},  # [N]
+		"W": {"name": "Perlová clona", "text": "Vodní štít na sobě nebo na spojenci.",
+			"aim": "ally", "use": "help", "icon": "shield", "color": Color(0.55, 0.9, 0.95),
+			"shield": [60.0, 200.0], "time": 2.5, "cooldown": [15.0, 11.0], "range": 700.0, "cast": 0.0},        # [N]
+		"E": {"name": "Zlom vlny", "text": "Označí místo vodou. Po chvíli tam udeří vlna a zpomalí.",
+			"aim": "circle", "use": "hit", "icon": "geyser", "color": Color(0.15, 0.65, 0.85),
+			"damage": [55.0, 175.0], "cooldown": [12.0, 9.0], "slow": [0.35, 0.55], "slow_time": 1.5,            # [N]
+			"range": 850.0, "radius": 200.0, "delay": 0.8, "cast": 0.2},                                         # [N]
+		"R": {"name": "Převzetí přílivu", "text": "Od 6. úrovně. Při 60 Přílivu se po krátké prodlevě promění v draka a vlna kolem zpomalí soupeře.",
+			"aim": "self", "use": "ultself", "icon": "depth", "color": Color(0.1, 0.55, 0.75),
+			"damage": [90.0, 190.0], "cooldown": [60.0, 45.0], "radius": 420.0, "slow": 0.4, "slow_time": 1.0,   # [N]
+			"need": 60.0, "cost": 20.0, "bonus": 0.35, "push": 200.0, "cast": 0.6},                              # [N]
+		"beast": {
+			"Q": {"name": "Příboj", "text": "Široká vlna zraní a odstrčí všechny soupeře v cestě.",
+				"aim": "line", "use": "hit", "icon": "quake", "color": Color(0.2, 0.85, 0.8),
+				"damage": [80.0, 250.0], "cooldown": [7.0, 5.5], "range": 750.0, "width": 150.0, "speed": 1400.0, "push": 150.0, "cast": 0.25},  # [N]
+			"W": {"name": "Vířivý krunýř", "text": "Na chvíli sníží poškození ze strany, kterou míříš.",
+				"aim": "line", "use": "power", "icon": "vortex", "color": Color(0.55, 0.9, 0.95),
+				"less": [0.4, 0.6], "time": 2.5, "cooldown": [14.0, 10.0], "range": 250.0, "width": 90.0, "cast": 0.0},  # [N]
+			"E": {"name": "Podvodní skluz", "text": "Ponoří se a přesune. Přitom ji nejde zasáhnout, zdí ale neprojde.",
+				"aim": "dash", "use": "away", "icon": "dash", "color": Color(0.15, 0.65, 0.85),
+				"cooldown": [16.0, 12.0], "range": 450.0, "speed": 1100.0, "cast": 0.0},                         # [N]
+			"R": {"name": "Velký proud", "text": "Mohutný proud odnese soupeře z cesty a Nymera se vrátí do lidské podoby.",
+				"aim": "line", "use": "hit", "icon": "beam", "color": Color(0.1, 0.55, 0.75),
+				"damage": [120.0, 280.0], "cooldown": [60.0, 45.0], "range": 1000.0, "width": 220.0, "speed": 1500.0, "push": 320.0, "cast": 0.3},  # [N]
+		},
 	},
 	"ishara": {
 		"name": "Ishara", "role": "Midlaner", "title": "Vládkyně dne a noci", "phase": "mid",

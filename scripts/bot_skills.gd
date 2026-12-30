@@ -17,7 +17,7 @@ func _init(b: Bot) -> void:
 
 
 func use_of(slot: String) -> String:
-	return hero.data[slot]["use"]
+	return hero.skill(slot)["use"]
 
 
 func slot_for(use: String) -> String:
@@ -33,6 +33,8 @@ func cast(slot: String, at: Vector2) -> bool:
 		var held: Unit = hero.kit.holding()
 		if not held is Hero or bot.retreating or not bot.safe_at(held.pos):
 			return false
+	if hero.kit.bot_holds(slot):
+		return false
 	return hero.order_cast(slot, at)
 
 

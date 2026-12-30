@@ -6,6 +6,7 @@ uniform vec3 team : source_color = vec3(0.25, 0.62, 1.0);
 uniform vec3 rim_color : source_color = vec3(0.55, 0.65, 1.0);
 uniform float dye = 0.4;       // jak moc látka přebírá barvu týmu
 uniform float flash = 0.0;
+uniform vec3 tint = vec3(1.0);
 varying vec3 rest;
 varying flat float kind;
 
@@ -24,7 +25,7 @@ void vertex() {
 
 void fragment() {
 	int k = int(kind + 0.5);
-	vec3 c = COLOR.rgb;
+	vec3 c = COLOR.rgb * tint;
 	float big = noise(rest * 14.0) * 0.6 + noise(rest * 37.0) * 0.4;
 	float fine = noise(rest * 120.0);
 	float bump = 0.0;

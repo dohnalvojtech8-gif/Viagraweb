@@ -165,6 +165,43 @@ func _naela() -> void:
 	_expect("Naela E přenese", h.pos.distance_to(_m(0, 400)) < 10.0, h.pos)
 
 
+func _nymera() -> void:
+	_cast("Q", foe.pos, 0.8, 70)
+	_expect("Nymera: Příliv za schopnost a zásah", h.kit.state == 20, h.kit.state)
+	_reset(400)
+	_cast("W", h.pos, 0.1)
+	_expect("Nymera W štítí", h.shield() >= 60.0, h.shield())
+	_reset(500)
+	_cast("E", foe.pos, 1.4, 55)
+	_expect("Nymera E zpomalí", foe.slow_left > 0.0)
+	_reset(300)
+	h.kit.tide = 30.0
+	h.kit._sync()
+	_expect("Nymera R bez Přílivu nejde", not h.order_cast("R", h.pos))
+	h.kit.tide = 80.0
+	h.kit.streams = 0
+	h.kit._sync()
+	_cast("R", h.pos, 0.8, 90)
+	_expect("Nymera R promění v draka", h.kit.is_beast() and h.skill("Q")["name"] == "Příboj" and h.radius == 80.0 and h.reach() == 350.0)
+	_reset(300)
+	_cast("Q", foe.pos, 0.6, 80)
+	_expect("Nymera Příboj odstrčí", foe.pos.length() > 380.0, foe.pos.length())
+	_reset(400)
+	_cast("E", _m(0, 400), 0.7)
+	_expect("Nymera skluz přenese", h.pos.distance_to(_m(0, 400)) < 30.0 and not h.untargetable, h.pos)
+	_reset(400)
+	var before := foe.pos.length()
+	_expect("Nymera R podruhé sešle proud", h.order_cast("R", foe.pos))
+	_run(1.2)
+	_expect("Nymera proud zraní, odnese a vrátí ji", _lost(foe) > 100.0 and foe.pos.length() > before + 200.0 and not h.kit.is_beast() and h.radius == 55.0, _lost(foe))
+	_reset(400)
+	h.kit.tide = 80.0
+	h.kit._sync()
+	_cast("R", h.pos, 0.8)
+	_run(15.0)
+	_expect("Nymera se bez Přílivu vrátí", not h.kit.is_beast() and h.kit.state == 0, h.kit.state)
+
+
 func _ishara() -> void:
 	h.kit.state = 0
 	_cast("Q", foe.pos, 0.35)

@@ -39,7 +39,7 @@ static func dress(h: Hero) -> void:
 	h.add_child(root)
 	h.model = root
 	var b := Models.pivot(root, "Body")
-	var figure: Node3D = load("res://assets/postavy/%s.glb" % h.hero_id).instantiate()
+	var figure: Node3D = load(model_path(h.hero_id)).instantiate()
 	figure.name = "Figure"
 	figure.rotation.y = PI
 	figure.scale = Vector3.ONE * (1.22 if h.hero_id == "bastin" else 1.18)
@@ -47,6 +47,18 @@ static func dress(h: Hero) -> void:
 	if h.hero_id == "dark-horn":
 		_shadow_form(h)
 	h.pose = KostraPose.new(h, STYLES.get(h.hero_id, "cast"))
+	if h.hero_id == "nymera":
+		# Dočasný vzhled: přebarvená postava a drak z jednoduchých tvarů.
+		(h.pose as KostraPose).material.set_shader_parameter("tint", Vector3(0.45, 0.6, 0.85))
+		var dragon := DragonForm.new()
+		dragon.name = "Dragon"
+		dragon.visible = false
+		b.add_child(dragon)
+
+
+## Nymera zatím používá postavu Naely.
+static func model_path(id: String) -> String:
+	return "res://assets/postavy/%s.glb" % ("naela" if id == "nymera" else id)
 
 
 ## Podoba Dark Horna při Pohlcení.
@@ -121,6 +133,11 @@ func _play(clip: String, speed := 1.0, blend := 0.14) -> void:
 func animate(delta: float) -> void:
 	_time += delta
 	_effects(delta)
+	if body.has_node("Dragon"):
+		var dragon: DragonForm = body.get_node("Dragon")
+		dragon.visible = hero.kit.is_beast()
+		body.get_node("Figure").visible = not dragon.visible
+		dragon.animate(_time, _speed)
 	if hero.has_node("ShadowForm"):
 		var form: Node3D = hero.get_node("ShadowForm")
 		form.visible = hero.untargetable

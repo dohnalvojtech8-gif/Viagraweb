@@ -222,6 +222,12 @@ func spell_node(look: Dictionary, motion: Dictionary, caster: Unit) -> Node3D:
 		sound.play(Zvuk.SPELLS[kind][0], Arena.to_world(at, 1.0), Zvuk.SPELLS[kind][1])
 	match kind:
 		"orb": return orb(caster)
+		"tide":
+			var wave := DragonForm.wave(color, radius)
+			var d: Vector2 = motion["dir"]
+			wave.rotation.y = atan2(-d.x, -d.y)
+			_hold(wave, Arena.to_world(at, 0.6))
+			return wave
 	var n := Node3D.new()
 	if motion.has("dir"):
 		var d: Vector2 = motion["dir"]

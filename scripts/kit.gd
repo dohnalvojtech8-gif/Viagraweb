@@ -11,6 +11,7 @@ const ALL := {
 	"saimon": preload("res://scripts/kits/saimon.gd"), "liora": preload("res://scripts/kits/liora.gd"),
 	"ramona": preload("res://scripts/kits/ramona.gd"), "dexa": preload("res://scripts/kits/dexa.gd"),
 	"orsek": preload("res://scripts/kits/orsek.gd"), "rosnar": preload("res://scripts/kits/rosnar.gd"),
+	"nymera": preload("res://scripts/kits/nymera.gd"),
 }
 
 var hero: Hero
@@ -48,6 +49,30 @@ func q(_p: Vector2) -> void: pass
 func w(_p: Vector2) -> void: pass
 func e(_p: Vector2) -> void: pass
 func r(_p: Vector2) -> void: pass
+
+
+## Popis schopnosti. Hrdina s proměnou tu vrací schopnosti své současné podoby.
+func skill(slot: String) -> Dictionary:
+	return hero.data[slot]
+
+
+func art_id() -> String:
+	return hero.hero_id
+
+
+## Vlastní zdroj od 0 do 1 pro ukazatel, bez zdroje -1.
+func meter() -> float:
+	return -1.0
+
+
+## Má na schopnost dost zdroje?
+func affordable(_slot: String) -> bool:
+	return true
+
+
+## Kdy počítač druhé stisknutí ještě zdržuje.
+func bot_holds(_slot: String) -> bool:
+	return false
 
 
 ## Druhé stisknutí během obnovy (návrat, další označení).
@@ -120,7 +145,7 @@ func val(slot: String, key: String) -> float:
 
 
 func color(slot: String) -> Color:
-	return hero.data["color"] if slot == "P" else hero.data[slot]["color"]
+	return hero.data["color"] if slot == "P" else skill(slot)["color"]
 
 
 func later(seconds: float, call_: Callable) -> void:

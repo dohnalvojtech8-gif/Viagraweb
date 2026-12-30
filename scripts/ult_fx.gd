@@ -314,7 +314,7 @@ static func _pit(n: Node3D, radius: float, color: Color) -> void:
 ## Světelný obrys postavy v pohybu. Použije ho záznam, ozvěny i falešná stopa.
 static func _double(n: Node3D, h: Hero, color: Color, clip: String, start := 0.0) -> void:
 	var m := Vfx.shader("zjeveni", {"color": color, "fade": 1.0})
-	var figure: Node3D = load("res://assets/postavy/%s.glb" % h.hero_id).instantiate()
+	var figure: Node3D = load(KostraPose.model_path(h.hero_id)).instantiate()
 	figure.rotation.y = PI
 	figure.scale = Vector3.ONE * (1.22 if h.hero_id == "bastin" else 1.18)
 	n.add_child(figure)

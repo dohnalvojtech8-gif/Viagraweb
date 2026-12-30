@@ -111,12 +111,12 @@ func refresh_stats() -> void:
 
 
 func skill(slot: String) -> Dictionary:
-	return data[slot]
+	return kit.skill(slot)
 
 
 ## Číslo schopnosti na současném stupni, před naučením na prvním.
 func value(slot: String, key: String) -> float:
-	return HeroData.value(data[slot], key, slot, maxi(1, ranks.get(slot, 1)))
+	return HeroData.value(skill(slot), key, slot, maxi(1, ranks.get(slot, 1)))
 
 
 func passive_value() -> float:

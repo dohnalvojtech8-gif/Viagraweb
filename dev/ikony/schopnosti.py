@@ -99,13 +99,14 @@ def main():
         m = re.match(r'\t"([a-z-]+)": \{$', line)
         if m:
             hero = m.group(1)
-        m = re.match(r'\t\t"([QWER])": \{', line)
+        m = re.match(r'\t\t\t?"([QWER])": \{', line)
         if m:
             slot = m.group(1).lower()
+            form = "-drak" if line.startswith("\t\t\t") else ""
         m = re.search(r'"icon": "(\w+)", "color": Color\(([\d., ]+)\)', line)
         if m:
-            jobs.append((f"{hero}-{slot}", m.group(1), [round(float(v) * 255) for v in m.group(2).split(",")]))
-    assert len(jobs) == 64, len(jobs)
+            jobs.append((f"{hero}{form}-{slot}", m.group(1), [round(float(v) * 255) for v in m.group(2).split(",")]))
+    assert len(jobs) == 72, len(jobs)
     for line in open(os.path.join(ROOT, "scripts/extras.gd"), encoding="utf8"):
         m = re.match(r'\t"(\w+)": \{"name".*"color": Color\(([\d., ]+)\), "icon": "(\w+)"', line)
         if m:
@@ -124,7 +125,7 @@ def main():
         with open(page, "w", encoding="utf8") as file:
             file.write(f'<!DOCTYPE html><meta charset="utf8"><body style="margin:0;background:#000">{cells}</body>')
         subprocess.run([os.environ.get("CHROMIUM", "/opt/pw-browsers/chromium"), "--headless", "--no-sandbox", "--hide-scrollbars",
-                        "--window-size=1280,1040", f"--screenshot={shot}", "file://" + page], check=True, capture_output=True)
+                        "--window-size=1280,1200", f"--screenshot={shot}", "file://" + page], check=True, capture_output=True)
         sheet = Image.open(shot).convert("RGB")
     out = os.path.join(ROOT, "assets/schopnosti")
     os.makedirs(out, exist_ok=True)
