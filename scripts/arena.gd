@@ -24,9 +24,11 @@ const WANDERERS := [Vector2(0.222, 0.222), Vector2(0.778, 0.778)]
 ## Věže modrého týmu: linie, pořadí od řeky, místo.
 const TOWERS := [
 	["top", 0, Vector2(0.1, 0.205)], ["top", 1, Vector2(0.1, 0.53)], ["top", 2, Vector2(0.1, 0.745)],
-	["mid", 0, Vector2(0.45, 0.55)], ["mid", 1, Vector2(0.345, 0.655)], ["mid", 2, Vector2(0.23, 0.77)],
+	["mid", 0, Vector2(0.45, 0.55)], ["mid", 1, Vector2(0.345, 0.655)],
 	["bot", 0, Vector2(0.795, 0.9)], ["bot", 1, Vector2(0.47, 0.9)], ["bot", 2, Vector2(0.255, 0.9)],
 	["base", 3, Vector2(0.083, 0.862)], ["base", 3, Vector2(0.138, 0.917)],
+	["base", 3, Vector2(0.132, 0.791)], ["base", 3, Vector2(0.208, 0.867)],  # ochranné věže u hlavního inhibitoru
+	["mid", 2, Vector2(0.228, 0.778)],  # místo malého inhibitoru, věž
 ]
 ## Tábory modré půlky: druh a místo. Spodní trojice je přesným zrcadlem horní
 ## přes střední linii. Rudému týmu se barvy posílení prohodí (viz Jungle).

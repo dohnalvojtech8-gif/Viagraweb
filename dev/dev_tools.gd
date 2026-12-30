@@ -310,7 +310,7 @@ func _check_map(g: Game) -> void:
 	var count := [0, 0]
 	for s in g.structures:
 		count[s.team] += 1
-	_expect("11 věží a jádro na tým", count == [12, 12], str(count))
+	_expect("13 věží a jádro na tým", count == [14, 14], str(count))
 	# Do všech důležitých míst vede cesta z obou základen.
 	var places := [Arena.at(Arena.VENT), Arena.at(Arena.LEKRON) + Vector2(400, 400)]
 	for c in g.jungle.camps:
