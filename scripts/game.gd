@@ -246,12 +246,17 @@ func _look_at(u: Unit) -> void:
 		u.seen[team] = u.team == team or (u.is_structure() and u.kind != Unit.Kind.TREE) or (u.stealth_left <= 0.0 and can_see_place(team, u.pos))
 
 
+## Keř schová všechno uvnitř před tím, kdo v něm nestojí. Přes zeď není vidět.
 func can_see_place(team: int, p: Vector2) -> bool:
+	var brush := Arena.brush_at(p)
 	for ally in units:
 		if ally.team == team and ally.alive:
 			var reach := ally.vision()
 			if ally.pos.distance_squared_to(p) <= reach * reach:
-				return true
+				if brush >= 0 and Arena.brush_at(ally.pos) != brush:
+					continue
+				if not Arena.sight_blocked(ally.pos, p):
+					return true
 	for r in reveals:
 		if r["team"] == team and p.distance_to(r["pos"]) <= r["radius"]:
 			return true
