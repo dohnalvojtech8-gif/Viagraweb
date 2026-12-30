@@ -130,6 +130,7 @@ func order(id: int, what: String, args: Array) -> void:
 		"attack":
 			var u: Unit = game.by_id.get(n)
 			if u != null and u.team != h.team and game.sees(h.team, u):
+				h.auto_attack = text != "once"
 				h.order_attack(u)
 		"stop": h.order_stop()
 		"recall": h.order_recall()

@@ -179,6 +179,8 @@ func at_spawn() -> bool:
 	return pos.distance_to(Arena.spawn_point(team)) < Balance.SHOP_RADIUS
 
 
+var auto_attack := true          ## po útoku pokračovat dál; hráč to vypíná v nabídce
+
 # --- Rozkazy ---
 
 func order_move(p: Vector2) -> void:
@@ -194,13 +196,17 @@ func order_move(p: Vector2) -> void:
 func order_attack(u: Unit) -> void:
 	recall_left = 0.0
 	if attack_target == u:
-		_tell("attack", [u.id])
+		_tell("attack", _attack_args(u))
 		return
 	if windup_target != u:
 		cancel_windup()
 	attack_target = u
 	has_dest = false
-	_tell("attack", [u.id])
+	_tell("attack", _attack_args(u))
+
+
+func _attack_args(u: Unit) -> Array:
+	return [u.id] if auto_attack else [u.id, "once"]
 
 
 func order_stop() -> void:
@@ -552,7 +558,7 @@ func _follow_orders(delta: float) -> void:
 		else:
 			walk_to(attack_target.pos, delta)
 	elif has_dest:
-		if running and windup_left <= 0.0 and attack_cd <= 0.0 and kit.may_attack():
+		if running and auto_attack and windup_left <= 0.0 and attack_cd <= 0.0 and kit.may_attack():
 			var near := kit.nearest_foe(reach() + radius)
 			if near:
 				try_attack(near)
@@ -564,6 +570,8 @@ func _release_attack(target: Unit) -> void:
 	stealth_left = 0.0
 	kit.attack(target, attack_damage(target))
 	swings += 1
+	if not auto_attack and target == attack_target:
+		attack_target = null                 # jedno kliknutí, jeden útok
 	if pose:
 		pose.kick()
 

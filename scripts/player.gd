@@ -196,6 +196,7 @@ func _order(fresh: bool) -> void:
 	if not hero.alive:
 		return
 	if hovered and fresh:
+		hero.auto_attack = Menu.auto_attack()
 		hero.order_attack(hovered)
 		game.fx.order_ping(hovered.pos, true)
 		if hovered is Hero:

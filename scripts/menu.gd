@@ -119,6 +119,7 @@ func show_start() -> void:
 	_controls()
 	_button("Vybrat hrdinu", func() -> void: play.emit(), true)
 	_button("Hrát online", show_online)
+	_attack_switch()
 	if Ucet.inside:
 		_button("Odhlásit se", func() -> void: sign_out.emit())
 	_button("Konec", get_tree().quit)
@@ -184,6 +185,24 @@ static func _remember(text: String) -> void:
 	f.save("user://hrac.cfg")
 
 
+## Nastavení hráče: má hrdina po útoku útočit dál?
+static func auto_attack() -> bool:
+	var f := ConfigFile.new()
+	f.load("user://hrac.cfg")
+	return f.get_value("hrac", "utoky", true)
+
+
+func _attack_switch() -> void:
+	var label := func() -> String:
+		return "Automatické útoky: %s" % ("zapnuté" if auto_attack() else "vypnuté")
+	_button(label.call(), func() -> void:
+		var f := ConfigFile.new()
+		f.load("user://hrac.cfg")
+		f.set_value("hrac", "utoky", not auto_attack())
+		f.save("user://hrac.cfg")
+		(_box.get_child(_box.get_children().find_custom(func(c: Node) -> bool: return c is Button and c.text.begins_with("Automatické"))) as Button).text = label.call())
+
+
 func show_loading(text := "Připravuju bojiště…") -> void:
 	_open(true)
 	_text(text, 48, Color(0.96, 0.92, 1.0), true)
@@ -196,6 +215,7 @@ func show_pause() -> void:
 		_text("Zápas běží dál. Když odejdeš, hraje za tebe počítač." if Net.guesting() else "Zápas běží dál. Když odejdeš, skončí všem.", 24, Color(1.0, 0.8, 0.5))
 	_controls()
 	_button("Pokračovat", func() -> void: resume.emit(), true)
+	_attack_switch()
 	if not Net.online():
 		_button("Začít znovu", func() -> void: restart.emit())
 	_button("Odejít ze zápasu" if Net.online() else "Do nabídky", func() -> void: leave.emit())
